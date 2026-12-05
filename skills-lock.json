@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "skills": {
+    "architecture": {
+      "source": "managedcode/dotnet-skills",
+      "sourceType": "github",
+      "skillPath": "catalog/Platform/Architecture/skills/architecture/SKILL.md",
+      "computedHash": "c516771ec9aa24e207cd3f4f92b45957bd8e8a476c9f828b518b49f8975dd6d3"
+    },
+    "aspnet-core": {
+      "source": "managedcode/dotnet-skills",
+      "sourceType": "github",
+      "skillPath": "catalog/Frameworks/ASP.NET-Core/skills/aspnet-core/SKILL.md",
+      "computedHash": "221e162256ec362d7d79505843d4302345e87dd22876b6731366faa42ece042d"
+    },
+    "author-component": {
+      "source": "dotnet/skills",
+      "sourceType": "github",
+      "skillPath": "plugins/dotnet-blazor/skills/author-component/SKILL.md",
+      "computedHash": "ca586b712c7b1559a0b15982eae855bca6cdf261f2f357357b1f5c61512fbcd0"
+    },
+    "blazor": {
+      "source": "managedcode/dotnet-skills",
+      "sourceType": "github",
+      "skillPath": "catalog/Frameworks/Blazor/skills/blazor/SKILL.md",
+      "computedHash": "909ca6b485f51aa817f4d89a2a9382d50b78eff2e0f9a3fb4b9638373bf5f991"
+    },
+    "collect-user-input": {
+      "source": "dotnet/skills",
+      "sourceType": "github",
+      "skillPath": "plugins/dotnet-blazor/skills/collect-user-input/SKILL.md",
+      "computedHash": "6161812c5425459dd9d079241bcdab965e1534967ec07050d47d5d906bf4686e"
+    },
+    "configure-auth": {
+      "source": "dotnet/skills",
+      "sourceType": "github",
+      "skillPath": "plugins/dotnet-blazor/skills/configure-auth/SKILL.md",
+      "computedHash": "bc0edbff266b1ce7a0b6c12b18c6d83b7ec04adfe76abc9560e8b0251379585b"
+    },
+    "dotnet-webapi": {
+      "source": "dotnet/skills",
+      "sourceType": "github",
+      "skillPath": "plugins/dotnet-aspnetcore/skills/dotnet-webapi/SKILL.md",
+      "computedHash": "9f9ca386ddefb34ebeaf269c6a7dac0bd0a8e9ea901ad5c489cd4d5e7c61fb22"
+    },
+    "entity-framework-core": {
+      "source": "managedcode/dotnet-skills",
+      "sourceType": "github",
+      "skillPath": "catalog/Frameworks/Entity-Framework-Core/skills/entity-framework-core/SKILL.md",
+      "computedHash": "bf6458418aa4b14f2cd88c23d2e059802a39b88c945d2583a80121bf9879f4ae"
+    },
+    "fetch-and-send-data": {
+      "source": "dotnet/skills",
+      "sourceType": "github",
+      "skillPath": "plugins/dotnet-blazor/skills/fetch-and-send-data/SKILL.md",
+      "computedHash": "0c634532981fdfe141bcbcd4da84da2e6c84c906fd1e946610b3c3a42b5ab915"
+    },
+    "figma-design-to-code": {
+      "source": "figma/mcp-server-guide",
+      "sourceType": "github",
+      "skillPath": "skills/figma-design-to-code/SKILL.md",
+      "computedHash": "ec08cbbe721453f96076c2b2ecd303999e8b58f86c1a72d408e154eebb2600bd"
+    },
+    "figma-use": {
+      "source": "figma/mcp-server-guide",
+      "sourceType": "github",
+      "skillPath": "skills/figma-use/SKILL.md",
+      "computedHash": "9515f9ddda4c5279bf48c7c9b8bbf62f48b03a570dd658b1e89fb86a766c76ac"
+    },
+    "web-design-guidelines": {
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "computedHash": "c0a42a031832ef356aa550855ab608eb36f919d0e6460bbca6958f516b022424"
+    }
+  }
+}
