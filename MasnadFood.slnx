@@ -1,3 +1,5 @@
 <Solution>
   <Project Path="MasnadFood.Api/MasnadFood.Api.csproj" />
+  <Project Path="MasnadFood.Core/MasnadFood.Core.csproj" />
+  <Project Path="MasnadFood.EF/MasnadFood.EF.csproj" />
 </Solution>

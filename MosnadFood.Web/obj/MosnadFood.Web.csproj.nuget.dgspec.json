@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "c:\\Users\\nazee\\Documents\\GitHub\\Masnad Food\\MosnadFood.Web\\MosnadFood.Web.csproj": {}
+    "C:\\Users\\nazee\\Documents\\GitHub\\Masnad Food\\MosnadFood.Web\\MosnadFood.Web.csproj": {}
   },
   "projects": {
-    "c:\\Users\\nazee\\Documents\\GitHub\\Masnad Food\\MosnadFood.Web\\MosnadFood.Web.csproj": {
+    "C:\\Users\\nazee\\Documents\\GitHub\\Masnad Food\\MosnadFood.Web\\MosnadFood.Web.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "c:\\Users\\nazee\\Documents\\GitHub\\Masnad Food\\MosnadFood.Web\\MosnadFood.Web.csproj",
+        "projectUniqueName": "C:\\Users\\nazee\\Documents\\GitHub\\Masnad Food\\MosnadFood.Web\\MosnadFood.Web.csproj",
         "projectName": "MosnadFood.Web",
-        "projectPath": "c:\\Users\\nazee\\Documents\\GitHub\\Masnad Food\\MosnadFood.Web\\MosnadFood.Web.csproj",
+        "projectPath": "C:\\Users\\nazee\\Documents\\GitHub\\Masnad Food\\MosnadFood.Web\\MosnadFood.Web.csproj",
         "packagesPath": "C:\\Users\\nazee\\.nuget\\packages\\",
-        "outputPath": "c:\\Users\\nazee\\Documents\\GitHub\\Masnad Food\\MosnadFood.Web\\obj\\",
+        "outputPath": "C:\\Users\\nazee\\Documents\\GitHub\\Masnad Food\\MosnadFood.Web\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"

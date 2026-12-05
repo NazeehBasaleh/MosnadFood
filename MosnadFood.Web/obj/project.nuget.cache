@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "365FPxpnD38=",
+  "dgSpecHash": "v4D72S6yV7g=",
   "success": true,
-  "projectFilePath": "c:\\Users\\nazee\\Documents\\GitHub\\Masnad Food\\MosnadFood.Web\\MosnadFood.Web.csproj",
+  "projectFilePath": "C:\\Users\\nazee\\Documents\\GitHub\\Masnad Food\\MosnadFood.Web\\MosnadFood.Web.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\nazee\\.nuget\\packages\\microsoft.aspnetcore.app.internal.assets\\10.0.12\\microsoft.aspnetcore.app.internal.assets.10.0.12.nupkg.sha512"
   ],

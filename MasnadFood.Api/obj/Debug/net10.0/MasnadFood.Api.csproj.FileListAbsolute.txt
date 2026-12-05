@@ -26,3 +26,4 @@ c:\Users\nazee\Documents\GitHub\Masnad Food\MasnadFood.Api\obj\Debug\net10.0\ref
 c:\Users\nazee\Documents\GitHub\Masnad Food\MasnadFood.Api\obj\Debug\net10.0\MasnadFood.Api.pdb
 c:\Users\nazee\Documents\GitHub\Masnad Food\MasnadFood.Api\obj\Debug\net10.0\MasnadFood.Api.genruntimeconfig.cache
 c:\Users\nazee\Documents\GitHub\Masnad Food\MasnadFood.Api\obj\Debug\net10.0\ref\MasnadFood.Api.dll
+C:\Users\nazee\Documents\GitHub\Masnad Food\MasnadFood.Api\obj\Debug\net10.0\MasnadFood.Api.sourcelink.json
