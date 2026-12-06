@@ -333,12 +333,24 @@ public sealed class DailySessionIntegrationTests
 
         var openRes = await openTask;
         var createRes = await createTask;
+        if (openRes.DailySessionId.HasValue)
+        {
+            dbHelper.TrackSession(openRes.DailySessionId.Value);
+        }
+
+        EmployeeDetailDto? createdEmp = null;
+        if (createRes.IsSuccessStatusCode)
+        {
+            createdEmp = await createRes.Content.ReadFromJsonAsync<EmployeeDetailDto>(ContractJsonSerializerOptions.Default);
+            if (createdEmp is not null)
+            {
+                dbHelper.TrackUser(createdEmp.Id);
+            }
+        }
+
         Assert.Equal(SessionOpeningOutcome.Opened, openRes.Outcome);
         Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
-
-        var createdEmp = (await createRes.Content.ReadFromJsonAsync<EmployeeDetailDto>(ContractJsonSerializerOptions.Default))!;
-        dbHelper.TrackUser(createdEmp.Id);
-        dbHelper.TrackSession(openRes.DailySessionId!.Value);
+        Assert.NotNull(createdEmp);
 
         await using var checkScope = factory.Services.CreateAsyncScope();
         var db = checkScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();

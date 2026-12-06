@@ -67,6 +67,24 @@
             "Microsoft.AspNetCore.OpenApi": {
               "target": "Package",
               "version": "[10.0.12, )"
+            },
+            "Microsoft.EntityFrameworkCore.Design": {
+              "include": "Runtime, Build, Native, ContentFiles, Analyzers, BuildTransitive",
+              "suppressParent": "All",
+              "target": "Package",
+              "version": "[10.0.15, )"
+            },
+            "SkiaSharp": {
+              "target": "Package",
+              "version": "[4.159.0, )"
+            },
+            "SkiaSharp.HarfBuzz": {
+              "target": "Package",
+              "version": "[4.159.0, )"
+            },
+            "Topten.RichTextKit": {
+              "target": "Package",
+              "version": "[0.7.177, )"
             }
           },
           "imports": [

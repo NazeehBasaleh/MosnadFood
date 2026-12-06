@@ -258,7 +258,7 @@ public sealed class ApprovalsService(
         return false;
     }
 
-    private static OrderDetailDto MapDetailDto(
+    private OrderDetailDto MapDetailDto(
         Order order,
         DailySession session,
         DailyParticipant participant,
@@ -314,6 +314,10 @@ public sealed class ApprovalsService(
                 p.OccurredAtUtc))
             .ToArray();
 
+        var companyNow = CompanyTimeZoneHelper.GetAuthoritativeCompanyNow(timeProvider);
+        var orderingWindowEnded = companyNow.BusinessDate > session.BusinessDate
+            || (companyNow.BusinessDate == session.BusinessDate && companyNow.LocalTime >= session.ClosingTime);
+
         var projected = OrderFinancialProjection.Build(
             order.Id,
             order.Status,
@@ -323,7 +327,8 @@ public sealed class ApprovalsService(
             session.AllowedBudgetExcess,
             orderedItems.Select(i => new BudgetOrderLine(i.Quantity, i.UnitPriceSnapshot)).ToArray(),
             paymentRows,
-            approvalIntegrityRows);
+            approvalIntegrityRows,
+            orderingWindowEnded);
 
         return new OrderDetailDto(
             Id: order.Id,

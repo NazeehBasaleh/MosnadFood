@@ -11,6 +11,16 @@
         "buildMultiTargeting": {
           "buildMultiTargeting/Microsoft.AspNetCore.App.Internal.Assets.targets": {}
         }
+      },
+      "MasnadFood.Core/1.0.0": {
+        "type": "project",
+        "framework": ".NETCoreApp,Version=v10.0",
+        "compile": {
+          "bin/placeholder/MasnadFood.Core.dll": {}
+        },
+        "runtime": {
+          "bin/placeholder/MasnadFood.Core.dll": {}
+        }
       }
     }
   },
@@ -37,10 +47,16 @@
         "microsoft.aspnetcore.app.internal.assets.10.0.12.nupkg.sha512",
         "microsoft.aspnetcore.app.internal.assets.nuspec"
       ]
+    },
+    "MasnadFood.Core/1.0.0": {
+      "type": "project",
+      "path": "../MasnadFood.Core/MasnadFood.Core.csproj",
+      "msbuildProject": "../MasnadFood.Core/MasnadFood.Core.csproj"
     }
   },
   "projectFileDependencyGroups": {
     "net10.0": [
+      "MasnadFood.Core >= 1.0.0",
       "Microsoft.AspNetCore.App.Internal.Assets >= 10.0.12"
     ]
   },
@@ -51,11 +67,11 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "c:\\Users\\nazee\\Documents\\GitHub\\Masnad Food\\MosnadFood.Web\\MosnadFood.Web.csproj",
+      "projectUniqueName": "C:\\Users\\nazee\\Documents\\GitHub\\Masnad Food\\MosnadFood.Web\\MosnadFood.Web.csproj",
       "projectName": "MosnadFood.Web",
-      "projectPath": "c:\\Users\\nazee\\Documents\\GitHub\\Masnad Food\\MosnadFood.Web\\MosnadFood.Web.csproj",
+      "projectPath": "C:\\Users\\nazee\\Documents\\GitHub\\Masnad Food\\MosnadFood.Web\\MosnadFood.Web.csproj",
       "packagesPath": "C:\\Users\\nazee\\.nuget\\packages\\",
-      "outputPath": "c:\\Users\\nazee\\Documents\\GitHub\\Masnad Food\\MosnadFood.Web\\obj\\",
+      "outputPath": "C:\\Users\\nazee\\Documents\\GitHub\\Masnad Food\\MosnadFood.Web\\obj\\",
       "projectStyle": "PackageReference",
       "fallbackFolders": [
         "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
@@ -77,7 +93,11 @@
         "net10.0": {
           "framework": "net10.0",
           "targetAlias": "net10.0",
-          "projectReferences": {}
+          "projectReferences": {
+            "C:\\Users\\nazee\\Documents\\GitHub\\Masnad Food\\MasnadFood.Core\\MasnadFood.Core.csproj": {
+              "projectPath": "C:\\Users\\nazee\\Documents\\GitHub\\Masnad Food\\MasnadFood.Core\\MasnadFood.Core.csproj"
+            }
+          }
         }
       },
       "warningProperties": {

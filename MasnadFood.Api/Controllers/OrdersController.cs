@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MasnadFood.Api.Features.Orders;
+using MasnadFood.Api.Features.Payments;
 using MasnadFood.Api.Infrastructure.Security;
 using MasnadFood.Core.Constants;
 using MasnadFood.Core.Contracts.Common;
 using MasnadFood.Core.Contracts.Orders;
+using MasnadFood.Core.Contracts.Payments;
 
 namespace MasnadFood.Api.Controllers;
 
@@ -17,6 +19,7 @@ namespace MasnadFood.Api.Controllers;
 public sealed class OrdersController(
     IOrdersService ordersService,
     IOrderQueryService orderQueryService,
+    IOrderPaymentsService orderPaymentsService,
     ICurrentUserService currentUserService) : ControllerBase
 {
     /// <summary>
@@ -174,6 +177,28 @@ public sealed class OrdersController(
         CancellationToken cancellationToken)
     {
         var result = await orderQueryService.GetAdminOrdersAsync(query, cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// Registers full cash collection for the approved employee excess obligation of an order.
+    /// </summary>
+    [HttpPost("{id:int}/collection")]
+    [Authorize(Policy = SecurityPolicies.AdminOnly)]
+    [ProducesResponseType(typeof(OrderPaymentOperationResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<OrderPaymentOperationResultDto>> CollectExcess(
+        int id,
+        [FromBody] CollectOrderExcessRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        var adminUserId = currentUserService.GetRequiredUserId();
+        var result = await orderPaymentsService.CollectOrderExcessAsync(adminUserId, id, request, cancellationToken);
         return Ok(result);
     }
 }

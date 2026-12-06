@@ -1,26 +1,29 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using MasnadFood.EF.Extensions;
 using MasnadFood.EF.Interceptors;
 
 namespace MasnadFood.EF.Data;
 
 /// <summary>
-/// Design-time factory enabling EF Core migration tooling without connecting to a database
-/// or hardcoding credentials.
+/// Design-time factory enabling EF Core CLI and migration tooling with unified
+/// connection resolution matching ASP.NET Core runtime precedence.
 /// </summary>
 public sealed class ApplicationDbContextFactory : IDesignTimeDbContextFactory<ApplicationDbContext>
 {
+    // Plaintext hosting credentials must live in local User Secrets or Environment Variables, never tracked source.
+    private const string? FallbackConnection = null;
 
-    private const string FallbackConnection = "Server=db85388.public.databaseasp.net; Database=db85388; User Id=db85388; Password=B@n76G-kq_5X; Encrypt=False; MultipleActiveResultSets=True;";
+    internal static string? DevelopmentFallbackConnection => FallbackConnection;
 
     public ApplicationDbContext CreateDbContext(string[] args)
     {
-        var connectionString = ResolveConnectionString(args);
+        var connectionString = ConnectionStringResolver.ResolveForDesignTime(args);
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             throw new InvalidOperationException(
-                "Design-time connection string is not configured. Supply '--connection \"<connection-string>\"' " +
-                "or set environment variable 'ConnectionStrings__DefaultConnection' or 'MASNADFOOD_CONNECTION_STRING'.");
+                "Design-time connection string 'DefaultConnection' is not configured. Supply '--connection \"<connection-string>\"', " +
+                "set environment variable 'ConnectionStrings__DefaultConnection' or 'MASNADFOOD_CONNECTION_STRING', or configure User Secrets.");
         }
 
         var optionsBuilder = new DbContextOptionsBuilder<ApplicationDbContext>();
@@ -34,19 +37,5 @@ public sealed class ApplicationDbContextFactory : IDesignTimeDbContextFactory<Ap
             new AppendOnlySaveChangesInterceptor());
 
         return new ApplicationDbContext(optionsBuilder.Options);
-    }
-
-    private static string? ResolveConnectionString(string[] args)
-    {
-        for (var i = 0; i < args.Length - 1; i++)
-        {
-            if (string.Equals(args[i], "--connection", StringComparison.OrdinalIgnoreCase))
-            {
-                return args[i + 1];
-            }
-        }
-
-        return Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
-            ?? Environment.GetEnvironmentVariable("MASNADFOOD_CONNECTION_STRING");
     }
 }

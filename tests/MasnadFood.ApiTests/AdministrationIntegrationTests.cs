@@ -746,10 +746,10 @@ public sealed class AdministrationIntegrationTests
         Assert.Contains(catAudits, a => a.Action == "FoodItemArchived");
     }
 
-    // ==================== ENDPOINT INVENTORY VERIFICATION (SECTION 30) ====================
+    // ==================== ENDPOINT INVENTORY VERIFICATION ====================
 
     [Fact]
-    public async Task ProductionEndpoints_TotalRegisteredControllerRoutes_IsExactly41()
+    public async Task ProductionEndpoints_TotalRegisteredControllerRoutes_IsExactly53()
     {
         await using var prodFactory = new MasnadFoodApiFactory(
             environmentName: "Production",
@@ -763,15 +763,18 @@ public sealed class AdministrationIntegrationTests
             .Distinct()
             .ToArray();
 
-        Assert.Equal(41, controllerActions.Length);
+        Assert.Equal(53, controllerActions.Length);
         Assert.Equal(2, controllerActions.Count(d => d!.ControllerName == "Health"));
         Assert.Equal(4, controllerActions.Count(d => d!.ControllerName == "Auth"));
         Assert.Equal(6, controllerActions.Count(d => d!.ControllerName == "Employees"));
         Assert.Equal(2, controllerActions.Count(d => d!.ControllerName == "SystemSettings"));
         Assert.Equal(4, controllerActions.Count(d => d!.ControllerName == "FoodCategories"));
         Assert.Equal(8, controllerActions.Count(d => d!.ControllerName == "FoodItems"));
-        Assert.Equal(3, controllerActions.Count(d => d!.ControllerName == "DailySessions"));
-        Assert.Equal(8, controllerActions.Count(d => d!.ControllerName == "Orders"));
+        Assert.Equal(8, controllerActions.Count(d => d!.ControllerName == "DailySessions"));
+        Assert.Equal(9, controllerActions.Count(d => d!.ControllerName == "Orders"));
         Assert.Equal(4, controllerActions.Count(d => d!.ControllerName == "Approvals"));
+        Assert.Equal(2, controllerActions.Count(d => d!.ControllerName == "OrderPayments"));
+        Assert.Equal(3, controllerActions.Count(d => d!.ControllerName == "Reports"));
+        Assert.Equal(1, controllerActions.Count(d => d!.ControllerName == "AuditLogs"));
     }
 }

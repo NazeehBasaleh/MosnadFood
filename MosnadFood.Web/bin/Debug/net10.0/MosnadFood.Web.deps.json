@@ -7,14 +7,30 @@
   "targets": {
     ".NETCoreApp,Version=v10.0": {
       "MosnadFood.Web/1.0.0": {
+        "dependencies": {
+          "MasnadFood.Core": "1.0.0"
+        },
         "runtime": {
           "MosnadFood.Web.dll": {}
+        }
+      },
+      "MasnadFood.Core/1.0.0": {
+        "runtime": {
+          "MasnadFood.Core.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
         }
       }
     }
   },
   "libraries": {
     "MosnadFood.Web/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "MasnadFood.Core/1.0.0": {
       "type": "project",
       "serviceable": false,
       "sha512": ""

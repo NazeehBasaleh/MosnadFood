@@ -11,6 +11,19 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.14" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.12" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.HarfBuzz" Version="4.159.0" />
+    <PackageReference Include="Topten.RichTextKit" Version="0.7.177" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Infrastructure\Documents\Assets\*.png" />
+    <EmbeddedResource Include="Infrastructure\Documents\Fonts\*.ttf" />
+    <EmbeddedResource Include="Infrastructure\Documents\Fonts\OFL.txt" />
   </ItemGroup>
 
   <ItemGroup>

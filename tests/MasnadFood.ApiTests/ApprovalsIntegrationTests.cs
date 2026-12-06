@@ -774,4 +774,72 @@ public sealed class ApprovalsIntegrationTests
         Assert.Equal(HttpStatusCode.Conflict, sessFail.StatusCode);
         Assert.Equal(ApiErrorCodes.FinancialLedgerInconsistent, (await ReadProblemAsync(sessFail)).ErrorCode);
     }
+
+    [Fact]
+    public async Task Approvals_ConcurrentLifecycleAndSecurityRaces_EnforcedSafely()
+    {
+        var time = new MutableTestTimeProvider(new DateTimeOffset(2027, 1, 15, 6, 0, 0, TimeSpan.Zero));
+        await using var factory = new MasnadFoodApiFactory(customTimeProvider: time);
+        await using var dbHelper = new SqlServerAuthTestHelper(factory.Services);
+        _ = await dbHelper.EnsureTestSystemSettingAsync();
+
+        var admin1 = await dbHelper.CreateTestUserAsync("cr_adm1", StrongPassword, true, false, RoleNames.Admin);
+        var admin2 = await dbHelper.CreateTestUserAsync("cr_adm2", StrongPassword, true, false, RoleNames.Admin);
+        var eCancel = await dbHelper.CreateTestUserAsync("cr_e1", StrongPassword, true, false, RoleNames.Employee);
+        var eClose = await dbHelper.CreateTestUserAsync("cr_e2", StrongPassword, true, false, RoleNames.Employee);
+        var eLogout = await dbHelper.CreateTestUserAsync("cr_e3", StrongPassword, true, false, RoleNames.Employee);
+        var eDeact = await dbHelper.CreateTestUserAsync("cr_e4", StrongPassword, true, false, RoleNames.Employee);
+
+        _ = await CreateSessionWithParticipantsAsync(factory, dbHelper, new DateOnly(2027, 1, 15), DailySessionStatus.Open, eCancel, eClose, eLogout, eDeact);
+        var (_, _, excessItem, _) = await SeedMenuAsync(factory, dbHelper);
+
+        using var client = factory.CreateClient();
+        var a1Tok = await LoginTokenAsync(client, admin1.UserName!, StrongPassword);
+        var a2Tok = await LoginTokenAsync(client, admin2.UserName!, StrongPassword);
+
+        var pCancel = await PlacePendingOrderViaApiAsync(client, dbHelper, await LoginTokenAsync(client, eCancel.UserName!, StrongPassword), excessItem);
+        var pClose = await PlacePendingOrderViaApiAsync(client, dbHelper, await LoginTokenAsync(client, eClose.UserName!, StrongPassword), excessItem);
+        var pLogout = await PlacePendingOrderViaApiAsync(client, dbHelper, await LoginTokenAsync(client, eLogout.UserName!, StrongPassword), excessItem);
+        var pDeact = await PlacePendingOrderViaApiAsync(client, dbHelper, await LoginTokenAsync(client, eDeact.UserName!, StrongPassword), excessItem);
+
+        // 1. Approval vs Cancellation race -> strictly serialized (exactly 1 wins 200, 1 gets 409)
+        var tApprove1 = SendWithBearerAsync(client, HttpMethod.Post, $"/api/v1/approvals/{pCancel.Id}/approve", a1Tok,
+            new OrderApprovalDecisionRequestDto(pCancel.OrderRevision, "Approve race", pCancel.RowVersion));
+        var tCancel1 = SendWithBearerAsync(client, HttpMethod.Post, "/api/v1/orders/my-today/cancel",
+            await LoginTokenAsync(client, eCancel.UserName!, StrongPassword),
+            new ConcurrencyCommandDto(pCancel.RowVersion));
+        var resCancelRace = await Task.WhenAll(tApprove1, tCancel1);
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], resCancelRace.Select(r => r.StatusCode).OrderBy(x => x).ToArray());
+
+        // 2. Approval vs Closing race right after cutoff -> both serialize cleanly on DailySession lock!
+        time.SetUtcNow(new DateTimeOffset(2027, 1, 15, 8, 0, 0, TimeSpan.Zero)); // 11:00 Aden
+        a1Tok = await LoginTokenAsync(client, admin1.UserName!, StrongPassword);
+        a2Tok = await LoginTokenAsync(client, admin2.UserName!, StrongPassword);
+
+        await using var closeScope = factory.Services.CreateAsyncScope();
+        var tApproveClose = SendWithBearerAsync(client, HttpMethod.Post, $"/api/v1/approvals/{pClose.Id}/approve", a1Tok,
+            new OrderApprovalDecisionRequestDto(pClose.OrderRevision, "Approve vs close", pClose.RowVersion));
+        var tClose = closeScope.ServiceProvider.GetRequiredService<IDailySessionLifecycleService>().CloseTodaySessionAsync();
+        await Task.WhenAll(tApproveClose, tClose);
+        Assert.Equal(HttpStatusCode.OK, (await tApproveClose).StatusCode);
+        Assert.Equal(SessionClosingOutcome.Closed, (await tClose).Outcome);
+
+        // 3. Approval vs Admin Logout race -> strictly serialized on UserSecurity lock (zero deadlocks, clean outcome)
+        var tApproveLogout = SendWithBearerAsync(client, HttpMethod.Post, $"/api/v1/approvals/{pLogout.Id}/approve", a1Tok,
+            new OrderApprovalDecisionRequestDto(pLogout.OrderRevision, "Approve vs logout", pLogout.RowVersion));
+        var tLogout = SendWithBearerAsync(client, HttpMethod.Post, "/api/v1/auth/logout", a1Tok);
+        var resLogoutRace = await Task.WhenAll(tApproveLogout, tLogout);
+        Assert.Equal(HttpStatusCode.NoContent, resLogoutRace[1].StatusCode);
+        Assert.Contains(resLogoutRace[0].StatusCode, new[] { HttpStatusCode.OK, HttpStatusCode.Unauthorized });
+
+        // 4. Approval vs Admin Deactivation race -> strictly serialized on UserSecurity lock
+        var tApproveDeact = SendWithBearerAsync(client, HttpMethod.Post, $"/api/v1/approvals/{pDeact.Id}/approve", a2Tok,
+            new OrderApprovalDecisionRequestDto(pDeact.OrderRevision, "Approve vs deact", pDeact.RowVersion));
+        var freshAdmin1Tok = await LoginTokenAsync(client, admin1.UserName!, StrongPassword);
+        var tDeact = SendWithBearerAsync(client, HttpMethod.Patch, $"/api/v1/employees/{admin2.Id}/status", freshAdmin1Tok,
+            new MasnadFood.Core.Contracts.Employees.SetEmployeeStatusRequestDto(false));
+        var resDeactRace = await Task.WhenAll(tApproveDeact, tDeact);
+        Assert.Equal(HttpStatusCode.OK, resDeactRace[1].StatusCode);
+        Assert.Contains(resDeactRace[0].StatusCode, new[] { HttpStatusCode.OK, HttpStatusCode.Forbidden, HttpStatusCode.Unauthorized });
+    }
 }

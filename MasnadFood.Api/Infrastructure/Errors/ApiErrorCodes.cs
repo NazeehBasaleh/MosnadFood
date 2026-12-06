@@ -57,5 +57,11 @@ public static class ApiErrorCodes
     public const string ReversalBlockedAfterCompletion = "REVERSAL_BLOCKED_AFTER_COMPLETION";
     public const string OperationIdConflict = "OPERATION_ID_CONFLICT";
     public const string FinancialLedgerInconsistent = "FINANCIAL_LEDGER_INCONSISTENT";
+    public const string SessionExportBlockedPendingApprovals = "SESSION_EXPORT_BLOCKED_PENDING_APPROVALS";
+    public const string ExportNoConfirmedOrders = "SESSION_EXPORT_NO_CONFIRMED_ORDERS";
+    public const string HistoricalExportUnavailable = "HISTORICAL_EXPORT_UNAVAILABLE";
+    public const string ExportSnapshotChanged = "SESSION_EXPORT_DATA_CHANGED";
+    public const string PdfGenerationFailed = "PDF_GENERATION_FAILED";
+    public const string InvalidCompletionMode = "INVALID_COMPLETION_MODE";
     public const string SessionCompletionBlockedUnpaidExcess = "SESSION_COMPLETION_BLOCKED_UNPAID_EXCESS";
 }

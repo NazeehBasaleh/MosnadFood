@@ -11,3 +11,4 @@ c:\Users\nazee\Documents\GitHub\Masnad Food\MasnadFood.Core\obj\Debug\net10.0\Ma
 c:\Users\nazee\Documents\GitHub\Masnad Food\MasnadFood.Core\obj\Debug\net10.0\refint\MasnadFood.Core.dll
 c:\Users\nazee\Documents\GitHub\Masnad Food\MasnadFood.Core\obj\Debug\net10.0\MasnadFood.Core.pdb
 c:\Users\nazee\Documents\GitHub\Masnad Food\MasnadFood.Core\obj\Debug\net10.0\ref\MasnadFood.Core.dll
+C:\Users\nazee\Documents\GitHub\Masnad Food\MasnadFood.Core\obj\Debug\net10.0\MasnadFo.F2E34B40.Up2Date

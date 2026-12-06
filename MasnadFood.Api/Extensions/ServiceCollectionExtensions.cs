@@ -8,13 +8,17 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.OpenApi;
 using MasnadFood.Api.Features.Approvals;
+using MasnadFood.Api.Features.AuditLogs;
 using MasnadFood.Api.Features.Auth;
 using MasnadFood.Api.Features.DailySessions;
 using MasnadFood.Api.Features.Employees;
 using MasnadFood.Api.Features.Menu;
 using MasnadFood.Api.Features.Orders;
+using MasnadFood.Api.Features.Payments;
+using MasnadFood.Api.Features.Reports;
 using MasnadFood.Api.Features.SystemSettings;
 using MasnadFood.Api.Infrastructure.Auditing;
+using MasnadFood.Api.Infrastructure.BackgroundJobs;
 using MasnadFood.Api.Infrastructure.Configuration;
 using MasnadFood.Api.Infrastructure.Errors;
 using MasnadFood.Api.Infrastructure.ExceptionHandling;
@@ -33,7 +37,8 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddApiFoundation(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        bool isDevelopment = false)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -58,6 +63,11 @@ public static class ServiceCollectionExtensions
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services.AddOptions<DailySessionSchedulerOptions>()
+            .Bind(configuration.GetSection(DailySessionSchedulerOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
         services.AddOptions<JwtOptions>()
             .Bind(configuration.GetSection(JwtOptions.SectionName))
             .ValidateDataAnnotations()
@@ -68,7 +78,7 @@ public static class ServiceCollectionExtensions
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
-        services.AddPersistence(configuration);
+        services.AddPersistence(configuration, allowDevelopmentFallback: isDevelopment);
 
         services
             .AddIdentityCore<ApplicationUser>()
@@ -110,14 +120,24 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ISystemSettingsService, SystemSettingsService>();
         services.AddScoped<IFoodCategoriesService, FoodCategoriesService>();
         services.AddScoped<IFoodItemsService, FoodItemsService>();
+        services.AddOptions<RestaurantOrderPdfOptions>()
+            .Bind(configuration.GetSection(RestaurantOrderPdfOptions.SectionName));
+        services.AddSingleton<IRestaurantOrderPdfRenderer, RestaurantOrderPdfRenderer>();
+
         services.AddScoped<IOrderingWindowEvaluator, OrderingWindowEvaluator>();
         services.AddScoped<IDailySessionFinancialProjection, DailySessionFinancialProjection>();
         services.AddScoped<IDailySessionLifecycleService, DailySessionLifecycleService>();
         services.AddScoped<IDailySessionsService, DailySessionsService>();
+        services.AddScoped<IDailySessionExportService, DailySessionExportService>();
+        services.AddScoped<IDailySessionCompletionService, DailySessionCompletionService>();
         services.AddScoped<IOrderQueryService, OrderQueryService>();
         services.AddScoped<IOrdersService, OrdersService>();
         services.AddScoped<IApprovalQueryService, ApprovalQueryService>();
         services.AddScoped<IApprovalsService, ApprovalsService>();
+        services.AddScoped<IPaymentQueryService, PaymentQueryService>();
+        services.AddScoped<IOrderPaymentsService, OrderPaymentsService>();
+        services.AddScoped<IReportsService, ReportsService>();
+        services.AddScoped<IAuditLogQueryService, AuditLogQueryService>();
         services.AddScoped<InitialAdminBootstrapService>();
 
         services.AddAuthentication(options =>
@@ -191,7 +211,10 @@ public static class ServiceCollectionExtensions
         services.AddExceptionHandler<ApiExceptionHandler>();
 
         services.AddScoped<IDatabaseReadinessChecker, SqlServerReadinessChecker>();
-        services.AddHealthChecks();
+        services.AddSingleton<DailySessionSchedulerState>();
+        services.AddHostedService<DailySessionScheduler>();
+        services.AddHealthChecks()
+            .AddCheck<DailySessionSchedulerHealthCheck>("daily_session_scheduler");
 
         services.AddOpenApi("v1", options =>
         {

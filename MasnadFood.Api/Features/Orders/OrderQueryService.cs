@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using MasnadFood.Api.Features.Approvals;
 using MasnadFood.Api.Features.DailySessions;
+using MasnadFood.Api.Infrastructure.Security;
 using MasnadFood.Api.Infrastructure.Errors;
 using MasnadFood.Core.Contracts.Common;
 using MasnadFood.Core.Contracts.Orders;
@@ -13,13 +14,15 @@ namespace MasnadFood.Api.Features.Orders;
 
 public sealed class OrderQueryService(
     ApplicationDbContext dbContext,
-    IOrderingWindowEvaluator orderingWindowEvaluator) : IOrderQueryService
+    IOrderingWindowEvaluator orderingWindowEvaluator,
+    TimeProvider timeProvider) : IOrderQueryService
 {
     private sealed record OrderHeaderRow(
         int Id,
         int DailySessionId,
         DateOnly BusinessDate,
         DailySessionStatus SessionStatus,
+        TimeOnly ClosingTime,
         decimal BasicBudget,
         decimal AllowedBudgetExcess,
         Guid EmployeeUserId,
@@ -31,6 +34,17 @@ public sealed class OrderQueryService(
         DateTime CreatedAtUtc,
         DateTime UpdatedAtUtc,
         byte[] RowVersion);
+
+    private sealed record ConfirmedPaymentEvalCandidate(
+        int OrderId,
+        DateOnly BusinessDate,
+        DailySessionStatus SessionStatus,
+        TimeOnly ClosingTime,
+        decimal BasicBudget,
+        decimal AllowedBudgetExcess,
+        int OrderRevision,
+        int ItemsCount,
+        decimal OrderTotal);
 
     private sealed record OrderItemProjectionRow(
         int Id,
@@ -204,16 +218,25 @@ public sealed class OrderQueryService(
                     totalCount: 0);
             }
 
-            // Evaluate full approval + payment ledger integrity across all matching Confirmed candidates before pagination
-            // so totalCount never relies on inconsistent payment rows or unapproved confirmed excesses.
-            var allCandidateHeaders = await filtered
+            // Evaluate full approval + payment ledger integrity using lightweight aggregates across matching Confirmed
+            // candidates before pagination, loading full OrderItem snapshot strings only for the requested page.
+            var candidates = await filtered
                 .Where(o => o.Status == OrderStatus.Confirmed)
                 .OrderByDescending(o => o.DailyParticipant.DailySession.BusinessDate)
                 .ThenByDescending(o => o.Id)
-                .Select(HeaderProjection)
+                .Select(o => new ConfirmedPaymentEvalCandidate(
+                    o.Id,
+                    o.DailyParticipant.DailySession.BusinessDate,
+                    o.DailyParticipant.DailySession.Status,
+                    o.DailyParticipant.DailySession.ClosingTime,
+                    o.DailyParticipant.DailySession.BasicBudget,
+                    o.DailyParticipant.DailySession.AllowedBudgetExcess,
+                    o.OrderRevision,
+                    o.Items.Count(),
+                    o.Items.Sum(i => (decimal?)(i.Quantity * i.UnitPriceSnapshot)) ?? 0m))
                 .ToListAsync(cancellationToken);
 
-            if (allCandidateHeaders.Count == 0)
+            if (candidates.Count == 0)
             {
                 return PagedResponseDto<OrderSummaryDto>.Create(
                     Array.Empty<OrderSummaryDto>(),
@@ -222,17 +245,98 @@ public sealed class OrderQueryService(
                     totalCount: 0);
             }
 
-            var evaluatedCandidates = await HydrateSummariesAsync(allCandidateHeaders, cancellationToken);
-            var matched = evaluatedCandidates
-                .Where(s => s.ExcessPaymentStatus == query.ExcessPaymentStatus.Value)
-                .ToArray();
+            var candidateIds = candidates.Select(c => c.OrderId).ToArray();
 
-            var pagedMatched = matched
+            var candApprovals = (await dbContext.OrderApprovals
+                .AsNoTracking()
+                .Where(a => candidateIds.Contains(a.OrderId))
+                .Select(a => new
+                {
+                    a.OrderId,
+                    Row = new OrderApprovalIntegrityRow(a.Id, a.OrderRevision, a.Decision, a.OrderTotalSnapshot, a.ExcessAmountSnapshot)
+                })
+                .ToListAsync(cancellationToken))
+                .GroupBy(a => a.OrderId)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.Row).ToList());
+
+            var candPayments = (await dbContext.OrderPayments
+                .AsNoTracking()
+                .Where(p => candidateIds.Contains(p.OrderId))
+                .Select(p => new OrderPaymentLedgerRow(p.Id, p.OrderId, p.OrderRevision, p.Amount, p.TransactionType, p.ReversedPaymentId, p.OccurredAtUtc))
+                .ToListAsync(cancellationToken))
+                .GroupBy(p => p.OrderId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            var matchedOrderIds = new List<int>(candidates.Count);
+            foreach (var c in candidates)
+            {
+                var approvals = candApprovals.GetValueOrDefault(c.OrderId) ?? [];
+                var payments = candPayments.GetValueOrDefault(c.OrderId) ?? [];
+
+                var approvalCheck = ApprovalIntegrityEvaluator.Evaluate(
+                    OrderStatus.Confirmed,
+                    c.OrderRevision,
+                    c.ItemsCount,
+                    c.OrderTotal,
+                    c.BasicBudget,
+                    c.AllowedBudgetExcess,
+                    approvals,
+                    hasPayments: payments.Count > 0);
+
+                if (!approvalCheck.IsConsistent)
+                {
+                    throw new ConflictException(
+                        ApiErrorCodes.FinancialLedgerInconsistent,
+                        $"Approval/financial integrity inconsistency detected on order '{c.OrderId}' (revision {c.OrderRevision}): {approvalCheck.DiagnosticReason}");
+                }
+
+                var employeeShare = approvalCheck.AuthoritativeEmployeeShare;
+                var ledgerCheck = OrderPaymentLedgerEvaluator.Evaluate(c.OrderRevision, employeeShare, payments, expectedOrderId: c.OrderId);
+                if (!ledgerCheck.IsConsistent)
+                {
+                    throw new ConflictException(
+                        ApiErrorCodes.FinancialLedgerInconsistent,
+                        $"Payment ledger inconsistency detected on confirmed order '{c.OrderId}' (revision {c.OrderRevision}).");
+                }
+
+                var status = employeeShare == 0m
+                    ? ExcessPaymentStatus.NotRequired
+                    : ledgerCheck.HasValidActiveCollection
+                        ? ExcessPaymentStatus.Paid
+                        : ExcessPaymentStatus.Unpaid;
+
+                if (status == query.ExcessPaymentStatus.Value)
+                {
+                    matchedOrderIds.Add(c.OrderId);
+                }
+            }
+
+            if (matchedOrderIds.Count == 0)
+            {
+                return PagedResponseDto<OrderSummaryDto>.Create(
+                    Array.Empty<OrderSummaryDto>(),
+                    query.Page,
+                    query.PageSize,
+                    totalCount: 0);
+            }
+
+            var pageIds = matchedOrderIds
                 .Skip((query.Page - 1) * query.PageSize)
                 .Take(query.PageSize)
                 .ToArray();
 
-            return PagedResponseDto<OrderSummaryDto>.Create(pagedMatched, query.Page, query.PageSize, matched.Length);
+            var pageMatchedHeaders = pageIds.Length == 0
+                ? []
+                : await dbContext.Orders
+                    .AsNoTracking()
+                    .Where(o => pageIds.Contains(o.Id))
+                    .OrderByDescending(o => o.DailyParticipant.DailySession.BusinessDate)
+                    .ThenByDescending(o => o.Id)
+                    .Select(HeaderProjection)
+                    .ToListAsync(cancellationToken);
+
+            var pagedSummaries = await HydrateSummariesAsync(pageMatchedHeaders, cancellationToken);
+            return PagedResponseDto<OrderSummaryDto>.Create(pagedSummaries, query.Page, query.PageSize, matchedOrderIds.Count);
         }
 
         var totalCount = await filtered.CountAsync(cancellationToken);
@@ -263,6 +367,7 @@ public sealed class OrderQueryService(
             o.DailyParticipant.DailySessionId,
             o.DailyParticipant.DailySession.BusinessDate,
             o.DailyParticipant.DailySession.Status,
+            o.DailyParticipant.DailySession.ClosingTime,
             o.DailyParticipant.DailySession.BasicBudget,
             o.DailyParticipant.DailySession.AllowedBudgetExcess,
             o.DailyParticipant.UserId,
@@ -339,6 +444,10 @@ public sealed class OrderQueryService(
                 a.ExcessAmountSnapshot))
             .ToArray();
 
+        var companyNow = CompanyTimeZoneHelper.GetAuthoritativeCompanyNow(timeProvider);
+        var orderingWindowEnded = companyNow.BusinessDate > header.BusinessDate
+            || (companyNow.BusinessDate == header.BusinessDate && companyNow.LocalTime >= header.ClosingTime);
+
         var projected = OrderFinancialProjection.Build(
             header.Id,
             header.Status,
@@ -348,7 +457,8 @@ public sealed class OrderQueryService(
             header.AllowedBudgetExcess,
             budgetLines,
             payments,
-            approvalIntegrityRows);
+            approvalIntegrityRows,
+            orderingWindowEnded);
 
         var itemDtos = items
             .Select(i => new OrderItemDto(
@@ -438,6 +548,7 @@ public sealed class OrderQueryService(
             .GroupBy(a => a.OrderId)
             .ToDictionary(g => g.Key, g => g.Select(x => x.Row).ToList());
 
+        var companyNow = CompanyTimeZoneHelper.GetAuthoritativeCompanyNow(timeProvider);
         var result = new OrderSummaryDto[headers.Count];
         for (var i = 0; i < headers.Count; i++)
         {
@@ -450,6 +561,9 @@ public sealed class OrderQueryService(
                 .Select(x => new BudgetOrderLine(x.Quantity, x.UnitPriceSnapshot))
                 .ToArray();
 
+            var orderingWindowEnded = companyNow.BusinessDate > header.BusinessDate
+                || (companyNow.BusinessDate == header.BusinessDate && companyNow.LocalTime >= header.ClosingTime);
+
             var projected = OrderFinancialProjection.Build(
                 header.Id,
                 header.Status,
@@ -459,7 +573,8 @@ public sealed class OrderQueryService(
                 header.AllowedBudgetExcess,
                 budgetLines,
                 orderPayments,
-                orderApprovals);
+                orderApprovals,
+                orderingWindowEnded);
 
             result[i] = new OrderSummaryDto(
                 Id: header.Id,

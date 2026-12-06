@@ -14,7 +14,7 @@ builder.WebHost.ConfigureKestrel(kestrel =>
     kestrel.Limits.MaxRequestHeadersTotalSize = requestLimits.MaxRequestHeadersTotalSizeBytes;
 });
 
-builder.Services.AddApiFoundation(builder.Configuration);
+builder.Services.AddApiFoundation(builder.Configuration, builder.Environment.IsDevelopment());
 
 var app = builder.Build();
 

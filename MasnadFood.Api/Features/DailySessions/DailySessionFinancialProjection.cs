@@ -207,7 +207,7 @@ public sealed class DailySessionFinancialProjection(ApplicationDbContext dbConte
                 totalCompanyFoodShare += companyShare;
                 totalEmployeeExcess += employeeShare;
 
-                var ledgerCheck = OrderPaymentLedgerEvaluator.Evaluate(order.OrderRevision, employeeShare, orderPayments);
+                var ledgerCheck = OrderPaymentLedgerEvaluator.Evaluate(order.OrderRevision, employeeShare, orderPayments, expectedOrderId: order.OrderId);
 
                 if (!ledgerCheck.IsConsistent)
                 {

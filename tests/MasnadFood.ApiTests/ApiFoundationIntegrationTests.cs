@@ -353,17 +353,30 @@ public sealed class ApiFoundationIntegrationTests
         Assert.Contains("/api/v1/food-items/menu", doc);
         Assert.Contains("/api/v1/daily-sessions/current", doc);
         Assert.Contains("/api/v1/daily-sessions", doc);
+        Assert.Contains("/api/v1/daily-sessions/{id}/collections", doc);
+        Assert.Contains("/api/v1/daily-sessions/{id}/export/preview", doc);
+        Assert.Contains("/api/v1/daily-sessions/{id}/export\"", doc);
+        Assert.Contains("/api/v1/daily-sessions/{id}/export/pdf", doc);
+        Assert.Contains("/api/v1/daily-sessions/{id}/complete", doc);
+        Assert.Contains("application/pdf", doc);
         Assert.Contains("/api/v1/orders/my-today", doc);
         Assert.Contains("/api/v1/orders/my-today/submit", doc);
         Assert.Contains("/api/v1/orders/my-today/revise", doc);
         Assert.Contains("/api/v1/orders/my-today/cancel", doc);
         Assert.Contains("/api/v1/orders/my-history", doc);
         Assert.Contains("/api/v1/orders/{id}", doc);
+        Assert.Contains("/api/v1/orders/{id}/collection", doc);
         Assert.Contains("/api/v1/orders\"", doc);
         Assert.Contains("/api/v1/approvals/pending", doc);
         Assert.Contains("/api/v1/approvals/{orderId}/approve", doc);
         Assert.Contains("/api/v1/approvals/{orderId}/reject", doc);
         Assert.Contains("/api/v1/approvals/history", doc);
+        Assert.Contains("/api/v1/order-payments/{id}/reverse", doc);
+        Assert.Contains("/api/v1/order-payments\"", doc);
+        Assert.Contains("/api/v1/reports/daily-financial", doc);
+        Assert.Contains("/api/v1/reports/period-financial", doc);
+        Assert.Contains("/api/v1/reports/employee-participation", doc);
+        Assert.Contains("/api/v1/audit-logs", doc);
         Assert.Contains("\"bearer\"", doc, StringComparison.OrdinalIgnoreCase);
 
         await using var prodFactory = new MasnadFoodApiFactory(environmentName: "Production");
@@ -504,5 +517,41 @@ public sealed class ApiFoundationIntegrationTests
             });
             _ = sharedFactory.Services;
         });
+    }
+
+    [Fact]
+    public void T32_ConnectionStringResolution_EnforcesPriorityOrder_AuthPreservation_AndTestHostGuard()
+    {
+        const string configuredConn = "Server=cfg;Database=DbCfg;Trusted_Connection=True;";
+        const string userSecretConn = "Server=sec;Database=DbSec;User Id=u;Password=p;";
+        const string envConn = "Server=env;Database=DbEnv;User Id=u2;Password=p2;";
+        const string explicitConn = "Server=exp;Database=MasnadFood_Test;Trusted_Connection=True;";
+
+        // Ordered lowest-to-highest matching ASP.NET Core ConfigurationBuilder order
+        var cfg = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:DefaultConnection"] = configuredConn })
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:DefaultConnection"] = userSecretConn })
+            .AddInMemoryCollection(new Dictionary<string, string?> { [MasnadFood.EF.Extensions.ConnectionStringResolver.EnvironmentFallbackVariable] = envConn })
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:DefaultConnection"] = explicitConn })
+            .Build();
+
+        Assert.Equal(explicitConn, MasnadFood.EF.Extensions.ConnectionStringResolver.ResolveForRuntime(cfg, isDevelopment: true));
+
+        // Without explicit override -> Env (MASNADFOOD_CONNECTION_STRING) beats UserSecrets
+        var withoutExplicit = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:DefaultConnection"] = configuredConn })
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:DefaultConnection"] = userSecretConn })
+            .AddInMemoryCollection(new Dictionary<string, string?> { [MasnadFood.EF.Extensions.ConnectionStringResolver.EnvironmentFallbackVariable] = envConn })
+            .Build();
+
+        Assert.Equal(envConn, MasnadFood.EF.Extensions.ConnectionStringResolver.ResolveForRuntime(withoutExplicit, isDevelopment: true));
+
+        // Automated test host strictly prohibits fallback even when isDevelopment is true
+        var emptyConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:DefaultConnection"] = "" })
+            .Build();
+        Assert.True(MasnadFood.EF.Extensions.ConnectionStringResolver.IsAutomatedTestHost());
+        Assert.Null(MasnadFood.EF.Extensions.ConnectionStringResolver.ResolveForRuntime(emptyConfig, isDevelopment: true));
+        Assert.Null(MasnadFood.EF.Extensions.ConnectionStringResolver.ResolveForRuntime(emptyConfig, isDevelopment: false));
     }
 }

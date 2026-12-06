@@ -366,6 +366,13 @@ public sealed class SqlServerAuthTestHelper : IAsyncDisposable
                 "DELETE FROM [OrderApprovals] WHERE [OrderId] = @OrderId;",
                 new SqlParameter("@OrderId", orderId));
             await db.Database.ExecuteSqlRawAsync(
+                """
+                DELETE FROM [AuditLogs]
+                WHERE [EntityType] = N'OrderPayment'
+                  AND [EntityId] IN (SELECT CAST([Id] AS NVARCHAR(100)) FROM [OrderPayments] WHERE [OrderId] = @OrderId);
+                """,
+                new SqlParameter("@OrderId", orderId));
+            await db.Database.ExecuteSqlRawAsync(
                 "DELETE FROM [OrderPayments] WHERE [OrderId] = @OrderId;",
                 new SqlParameter("@OrderId", orderId));
             await db.Database.ExecuteSqlRawAsync(

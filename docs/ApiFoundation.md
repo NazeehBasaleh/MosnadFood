@@ -85,8 +85,9 @@ Configured in [ApplicationBuilderExtensions.cs](file:///c:/Users/nazee/Documents
 
 - **API-05 (Authentication & Authorization):** JWT Bearer authentication, live `SecurityStamp` fingerprint revocation, `AllowPasswordChange` / `AuthenticatedActiveUser` / `ActiveEmployee` / `AdminOnly` policies, `bootstrap-admin` CLI, and 4 `/api/v1/auth/*` endpoints. See [Authentication.md](file:///c:/Users/nazee/Documents/GitHub/Masnad%20Food/docs/Authentication.md).
 - **API-06 (Administration & Menu Management):** `EmployeesController` (`6`), `SystemSettingsController` (`2`), `FoodCategoriesController` (`4`), and `FoodItemsController` (`8`) alongside same-day `AD-06` eligibility and shared `sp_getapplock` concurrency protocol. See [Administration.md](file:///c:/Users/nazee/Documents/GitHub/Masnad%20Food/docs/Administration.md).
-- **API-07 (Daily Session Services):** `DailySessionsController` (`3` read endpoints, bringing total to `29` production endpoints), `OrderingWindowEvaluator`, `DailySessionFinancialProjection`, and internal `DailySessionLifecycleService` (`OpenTodaySessionAsync`, `CloseTodaySessionAsync`, `ReconcileStartupAsync`). See [DailySessions.md](file:///c:/Users/nazee/Documents/GitHub/Masnad%20Food/docs/DailySessions.md).
-- Ordering, approvals, cash collection, PDF export, completion, financial reporting, scheduling (`BackgroundService`), and `MosnadFood.Web` UI remain planned for API-08+.
+- **API-12 (Financial Reports & Audit Logs):** `ReportsController` (`3`), `AuditLogsController` (`1`), bounded `366`-day reporting with chronological `Shared` `DailySession` locks on active/uncompleted sessions, and `AuditJsonSanitizer`. See [ReportsAndAudit.md](file:///c:/Users/nazee/Documents/GitHub/Masnad%20Food/docs/ReportsAndAudit.md).
+- **API-13 (Automatic Daily Session Scheduler):** Native `BackgroundService` (`DailySessionScheduler`), `DailySessionSchedulerOptions`, thread-safe `DailySessionSchedulerState`, and `DailySessionSchedulerHealthCheck` reusing `DailySessionLifecycleService` (production endpoint count preserved at `53`). See [BackgroundJobs.md](file:///c:/Users/nazee/Documents/GitHub/Masnad%20Food/docs/BackgroundJobs.md).
+- `MosnadFood.Web` interactive pages remain planned for API-14+.
 
 ## 9. Running API Foundation Tests
 

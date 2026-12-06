@@ -20,34 +20,63 @@ public sealed record OrderPaymentLedgerRow(
 public readonly record struct OrderLedgerEvaluation(
     bool IsConsistent,
     bool HasValidActiveCollection,
+    int? ActiveCollectionPaymentId,
     DateTime? ActiveCollectionCreatedAtUtc);
 
 /// <summary>
 /// Shared structural integrity verifier for append-only <c>OrderPayments</c> ledgers.
-/// Reused by both <see cref="DailySessions.DailySessionFinancialProjection"/> and <see cref="OrderFinancialProjection"/>.
+/// Reused by <see cref="DailySessions.DailySessionFinancialProjection"/>, <see cref="OrderFinancialProjection"/>,
+/// <see cref="Payments.PaymentQueryService"/>, and <see cref="Payments.OrderPaymentsService"/>.
 /// </summary>
 public static class OrderPaymentLedgerEvaluator
 {
     public static OrderLedgerEvaluation Evaluate(
         int currentOrderRevision,
         decimal expectedEmployeeShare,
-        IReadOnlyList<OrderPaymentLedgerRow> payments)
+        IReadOnlyList<OrderPaymentLedgerRow> payments,
+        int? expectedOrderId = null)
     {
+        ArgumentNullException.ThrowIfNull(payments);
+
+        if (currentOrderRevision < 1)
+        {
+            return Inconsistent();
+        }
+
         if (payments.Count == 0)
         {
-            return new OrderLedgerEvaluation(IsConsistent: true, HasValidActiveCollection: false, ActiveCollectionCreatedAtUtc: null);
+            return new OrderLedgerEvaluation(
+                IsConsistent: true,
+                HasValidActiveCollection: false,
+                ActiveCollectionPaymentId: null,
+                ActiveCollectionCreatedAtUtc: null);
         }
 
         // An order with zero approved excess must never carry collection or reversal transactions.
         if (expectedEmployeeShare <= 0m)
         {
-            return new OrderLedgerEvaluation(IsConsistent: false, HasValidActiveCollection: false, ActiveCollectionCreatedAtUtc: null);
+            return Inconsistent();
         }
 
-        // All ledger entries for the current obligation must match the order's active revision.
-        if (payments.Any(p => p.OrderRevision != currentOrderRevision))
+        // All ledger entries must belong to the target order and its active revision.
+        foreach (var p in payments)
         {
-            return new OrderLedgerEvaluation(IsConsistent: false, HasValidActiveCollection: false, ActiveCollectionCreatedAtUtc: null);
+            if (expectedOrderId.HasValue && p.OrderId != expectedOrderId.Value)
+            {
+                return Inconsistent();
+            }
+
+            if (p.OrderRevision != currentOrderRevision || !Enum.IsDefined(p.TransactionType))
+            {
+                return Inconsistent();
+            }
+
+            if (p.Amount <= 0m
+                || p.Amount > MonetaryAmountAttribute.MaxSupportedDecimal18Scale2
+                || decimal.Round(p.Amount, 2, MidpointRounding.ToZero) != p.Amount)
+            {
+                return Inconsistent();
+            }
         }
 
         var collections = new Dictionary<int, OrderPaymentLedgerRow>();
@@ -55,21 +84,19 @@ public static class OrderPaymentLedgerEvaluator
 
         foreach (var p in payments)
         {
-            if (p.Amount <= 0m)
-            {
-                return new OrderLedgerEvaluation(IsConsistent: false, HasValidActiveCollection: false, ActiveCollectionCreatedAtUtc: null);
-            }
-
             switch (p.TransactionType)
             {
                 case PaymentTransactionType.Collection when p.ReversedPaymentId is null:
-                    collections[p.Id] = p;
+                    if (!collections.TryAdd(p.Id, p))
+                    {
+                        return Inconsistent();
+                    }
                     break;
                 case PaymentTransactionType.Reversal when p.ReversedPaymentId.HasValue:
                     reversals.Add(p);
                     break;
                 default:
-                    return new OrderLedgerEvaluation(IsConsistent: false, HasValidActiveCollection: false, ActiveCollectionCreatedAtUtc: null);
+                    return Inconsistent();
             }
         }
 
@@ -79,17 +106,20 @@ public static class OrderPaymentLedgerEvaluator
             var targetId = rev.ReversedPaymentId!.Value;
             if (!collections.TryGetValue(targetId, out var original))
             {
-                return new OrderLedgerEvaluation(IsConsistent: false, HasValidActiveCollection: false, ActiveCollectionCreatedAtUtc: null);
+                return Inconsistent();
             }
 
-            if (rev.Amount != original.Amount || rev.OrderRevision != original.OrderRevision)
+            if (rev.OrderId != original.OrderId
+                || rev.OrderRevision != original.OrderRevision
+                || rev.Amount != original.Amount
+                || rev.OccurredAtUtc < original.OccurredAtUtc)
             {
-                return new OrderLedgerEvaluation(IsConsistent: false, HasValidActiveCollection: false, ActiveCollectionCreatedAtUtc: null);
+                return Inconsistent();
             }
 
             if (!reversedTargetIds.Add(targetId))
             {
-                return new OrderLedgerEvaluation(IsConsistent: false, HasValidActiveCollection: false, ActiveCollectionCreatedAtUtc: null);
+                return Inconsistent();
             }
         }
 
@@ -99,7 +129,7 @@ public static class OrderPaymentLedgerEvaluator
 
         if (activeCollections.Length > 1)
         {
-            return new OrderLedgerEvaluation(IsConsistent: false, HasValidActiveCollection: false, ActiveCollectionCreatedAtUtc: null);
+            return Inconsistent();
         }
 
         if (activeCollections.Length == 1)
@@ -107,17 +137,29 @@ public static class OrderPaymentLedgerEvaluator
             var active = activeCollections[0];
             if (active.Amount != expectedEmployeeShare)
             {
-                return new OrderLedgerEvaluation(IsConsistent: false, HasValidActiveCollection: false, ActiveCollectionCreatedAtUtc: null);
+                return Inconsistent();
             }
 
             return new OrderLedgerEvaluation(
                 IsConsistent: true,
                 HasValidActiveCollection: true,
+                ActiveCollectionPaymentId: active.Id,
                 ActiveCollectionCreatedAtUtc: active.OccurredAtUtc);
         }
 
-        return new OrderLedgerEvaluation(IsConsistent: true, HasValidActiveCollection: false, ActiveCollectionCreatedAtUtc: null);
+        return new OrderLedgerEvaluation(
+            IsConsistent: true,
+            HasValidActiveCollection: false,
+            ActiveCollectionPaymentId: null,
+            ActiveCollectionCreatedAtUtc: null);
     }
+
+    private static OrderLedgerEvaluation Inconsistent() =>
+        new(
+            IsConsistent: false,
+            HasValidActiveCollection: false,
+            ActiveCollectionPaymentId: null,
+            ActiveCollectionCreatedAtUtc: null);
 }
 
 public sealed record ProjectedOrderFinance(
@@ -125,7 +167,8 @@ public sealed record ProjectedOrderFinance(
     decimal SummaryEmployeeShare,
     ExcessPaymentStatus? SummaryExcessPaymentStatus,
     decimal SummaryCollectedExcessAmount,
-    decimal SummaryOutstandingExcessAmount);
+    decimal SummaryOutstandingExcessAmount,
+    int? ActiveCollectionPaymentId);
 
 /// <summary>
 /// Builds canonical <see cref="OrderFinancialSummaryDto"/> and summary financial fields
@@ -142,7 +185,8 @@ public static class OrderFinancialProjection
         decimal allowedBudgetExcess,
         IReadOnlyList<BudgetOrderLine> lines,
         IReadOnlyList<OrderPaymentLedgerRow> payments,
-        IReadOnlyList<OrderApprovalIntegrityRow> approvals)
+        IReadOnlyList<OrderApprovalIntegrityRow> approvals,
+        bool orderingWindowEnded = true)
     {
         var calc = BudgetCalculator.Calculate(lines, basicBudget, allowedBudgetExcess);
         var approvalCheck = ApprovalIntegrityEvaluator.Evaluate(
@@ -187,11 +231,12 @@ public static class OrderFinancialProjection
                 SummaryEmployeeShare: 0m,
                 SummaryExcessPaymentStatus: null,
                 SummaryCollectedExcessAmount: 0m,
-                SummaryOutstandingExcessAmount: 0m);
+                SummaryOutstandingExcessAmount: 0m,
+                ActiveCollectionPaymentId: null);
         }
 
         var confirmedEmployeeShare = approvalCheck.AuthoritativeEmployeeShare;
-        var ledger = OrderPaymentLedgerEvaluator.Evaluate(orderRevision, confirmedEmployeeShare, payments);
+        var ledger = OrderPaymentLedgerEvaluator.Evaluate(orderRevision, confirmedEmployeeShare, payments, expectedOrderId: orderId);
         if (!ledger.IsConsistent)
         {
             throw new ConflictException(
@@ -227,7 +272,7 @@ public static class OrderFinancialProjection
         }
 
         var sessionInCollectionPhase = sessionStatus is DailySessionStatus.Closed or DailySessionStatus.Exported;
-        var canCollect = sessionInCollectionPhase && excessStatus == ExcessPaymentStatus.Unpaid;
+        var canCollect = sessionInCollectionPhase && orderingWindowEnded && excessStatus == ExcessPaymentStatus.Unpaid;
         var canReverse = sessionInCollectionPhase && excessStatus == ExcessPaymentStatus.Paid;
 
         var summary = new OrderFinancialSummaryDto(
@@ -253,6 +298,7 @@ public static class OrderFinancialProjection
             SummaryEmployeeShare: confirmedEmployeeShare,
             SummaryExcessPaymentStatus: excessStatus,
             SummaryCollectedExcessAmount: collectedExcess,
-            SummaryOutstandingExcessAmount: outstandingExcess);
+            SummaryOutstandingExcessAmount: outstandingExcess,
+            ActiveCollectionPaymentId: ledger.ActiveCollectionPaymentId);
     }
 }

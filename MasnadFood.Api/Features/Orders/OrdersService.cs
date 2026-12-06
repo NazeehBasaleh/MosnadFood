@@ -761,7 +761,7 @@ public sealed class OrdersService(
         }
     }
 
-    private static OrderDetailDto BuildDetailDto(
+    private OrderDetailDto BuildDetailDto(
         Order order,
         DailySession session,
         DailyParticipant participant)
@@ -813,6 +813,10 @@ public sealed class OrdersService(
                 a.ExcessAmountSnapshot))
             .ToArray();
 
+        var companyNow = CompanyTimeZoneHelper.GetAuthoritativeCompanyNow(timeProvider);
+        var orderingWindowEnded = companyNow.BusinessDate > session.BusinessDate
+            || (companyNow.BusinessDate == session.BusinessDate && companyNow.LocalTime >= session.ClosingTime);
+
         var projected = OrderFinancialProjection.Build(
             order.Id,
             order.Status,
@@ -822,7 +826,8 @@ public sealed class OrdersService(
             session.AllowedBudgetExcess,
             orderedItems.Select(i => new BudgetOrderLine(i.Quantity, i.UnitPriceSnapshot)).ToArray(),
             paymentRows,
-            approvalIntegrityRows);
+            approvalIntegrityRows,
+            orderingWindowEnded);
 
         return new OrderDetailDto(
             Id: order.Id,

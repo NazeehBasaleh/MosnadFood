@@ -1,10 +1,13 @@
 using MosnadFood.Web.Components;
+using MosnadFood.Web.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+builder.Services.AddFrontendApiIntegration(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 
@@ -25,3 +28,5 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.Run();
+
+public partial class Program;

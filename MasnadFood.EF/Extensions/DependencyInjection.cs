@@ -18,12 +18,17 @@ public static class DependencyInjection
     public static IServiceCollection AddPersistence(
         this IServiceCollection services,
         IConfiguration configuration,
-        string connectionStringName = "DefaultConnection")
+        string connectionStringName = ConnectionStringResolver.DefaultConnectionName,
+        bool allowDevelopmentFallback = false)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionStringName);
 
-        var connectionString = configuration.GetConnectionString(connectionStringName);
+        var connectionString = ConnectionStringResolver.ResolveForRuntime(
+            configuration,
+            connectionStringName,
+            isDevelopment: allowDevelopmentFallback);
+
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             throw new InvalidOperationException(

@@ -110,6 +110,28 @@
 }
 
 // --------------------------------------------------------------------------
+// 1b. Inline Brand Links
+// --------------------------------------------------------------------------
+.mf-link {
+  font-family: var(--mf-font-sans);
+  font-weight: var(--mf-fw-medium);
+  color: var(--mf-link);
+  text-decoration: none;
+  text-underline-offset: 3px;
+  transition: color var(--mf-dur-fast) var(--mf-ease);
+
+  &:hover {
+    color: var(--mf-link-hover);
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    @include m.mf-focus-ring('brand');
+    border-radius: var(--mf-radius-sm);
+  }
+}
+
+// --------------------------------------------------------------------------
 // 2. Cards (Meals, Restaurants, KPIs, Promo)
 // --------------------------------------------------------------------------
 .mf-card {
