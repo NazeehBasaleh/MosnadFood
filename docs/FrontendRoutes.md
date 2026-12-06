@@ -1,42 +1,32 @@
-# Mosnad Food — Complete Frontend Route & Screen Inventory (FE-01)
+# مسند فود — جرد مسارات الواجهة FE-01
 
-Every planned Blazor route maps directly to verified `MasnadFood.Api` endpoints and `MasnadFood.Core` contracts without inventing unbacked capabilities.
+راجعت المسارات أدناه مقابل Controllers وDTOs الفعلية و[مرجع نقاط API](ApiEndpointReference.md). جميع مسارات API في الجدول نسبية إلى `https://mosnadfoodapi.runasp.net/api/v1/`.
 
----
+«مدخل أولي» يعني صفحة تعريفية محمية دون بيانات أو وظائف أعمال؛ «مخطط» يعني أنه لا يوجد route component بعد. تفاصيل التصميم والمكونات المشتركة في FE-02، والمصادقة في FE-03.
 
-## 1. Authentication & Shell Entry (`/`, `/auth/*`)
-
-| Route | Title (Arabic) | Access Policy | Purpose | Primary Backend Endpoints & DTOs |
-| :--- | :--- | :--- | :--- | :--- |
-| `/` | البوابة الرئيسية | Public / Redirector | Routes authenticated users to `/auth/change-password` (`MustChangePassword`), `/admin/dashboard` (`Admin`), or `/employee/today` (`Employee`); otherwise `/auth/login`. | `GET /api/v1/auth/me` (`CurrentUserDto`) |
-| `/auth/login` | تسجيل الدخول | Anonymous | Username + password sign-in, displays account lock (`423`), disabled (`403`), or rate-limit (`429`) Arabic guidance. | `POST /api/v1/auth/login` (`LoginRequestDto` → `LoginResponseDto`) |
-| `/auth/change-password` | تغيير كلمة المرور | `AllowPasswordChange` | Mandatory first-login password update or voluntary rotation; forces re-auth/redirect after success. | `POST /api/v1/auth/change-password` (`ChangePasswordRequestDto`), `POST /api/v1/auth/logout` |
-
----
-
-## 2. Employee Portal (`/employee/*` — `Employee` and `Admin`)
-
-| Route | Title (Arabic) | Purpose | Primary Backend Endpoints & DTOs |
+| مسار الواجهة | التخطيط / السياسة | الحالة | نقاط API والعقود الفعلية للشريحة |
 | :--- | :--- | :--- | :--- |
-| `/employee/today` | غداء اليوم | Live daily session status (`SessionOperationalStatus`), cutoff countdown, active menu catalog grouped by category, live cart synced to `BasicBudget` / `AllowedBudgetExcess`, draft save, submit, revise rejected/submitted order (`ExpectedUnitPrice` + `RowVersion`), or cancel. Handles `MENU_PRICE_CHANGED` & `CONCURRENCY_CONFLICT`. | `GET /api/v1/daily-sessions/current` (`CurrentDailySessionDto`), `GET /api/v1/menu` (`ActiveMenuResponseDto`), `GET /api/v1/orders/my/today` (`MyTodayOrderDto`), `PUT /api/v1/orders/my/today` (`UpsertMyTodayOrderRequestDto`), `POST /api/v1/orders/my/today/submit` (`SubmitMyTodayOrderRequestDto`), `POST /api/v1/orders/my/today/revise-and-submit` (`ReviseAndSubmitMyOrderRequestDto`), `POST /api/v1/orders/my/today/cancel` (`ConcurrencyCommandDto`) |
-| `/employee/orders` | طلباتي السابقة | Paginated employee order history filtered by date range & `OrderStatus`, showing `OrderTotal`, `CompanyShare`, `EmployeeShare`, `ExcessPaymentStatus`, and link to full order detail drawer. | `GET /api/v1/orders/my` (`MyOrdersQueryDto` → `PagedResponseDto<OrderSummaryDto>`) |
-| `/employee/orders/{orderId:int}` | تفاصيل الطلب | Full line-item snapshot, server-authoritative financial breakdown, approval/rejection history notes, and payment ledger summary for a specific owned order. | `GET /api/v1/orders/{orderId}` (`OrderDetailDto`), `GET /api/v1/orders/{orderId}/payments` (`IReadOnlyList<OrderPaymentSummaryDto>`) |
-| `/employee/account` | حسابي | Profile summary (`CurrentUserDto`) + voluntary password change link + safe sign out. | `GET /api/v1/auth/me` (`CurrentUserDto`), `POST /api/v1/auth/logout` |
+| / | MainLayout / عام | منفّذ: مدخل وروابط بحسب الهوية؛ ليس redirector تلقائيًا | auth/me (CurrentUserDto) عند FE-03 |
+| /auth/login | MainLayout / عام | مدخل أولي FE-03 | POST auth/login: LoginRequestDto → LoginResponseDto |
+| /auth/change-password | MainLayout / Portal.PasswordChange | مدخل أولي FE-03 | POST auth/change-password: ChangePasswordRequestDto → 200 LoginResponseDto؛ POST auth/logout؛ GET auth/me |
+| /auth/access-denied | MainLayout / عام | رسالة وصول منفّذة | لا طلب API |
+| /employee و/employee/today | EmployeeLayout / Portal.PersonalOrdering | مدخل أولي FE-04 | GET daily-sessions/current (CurrentDailySessionDto)؛ GET food-items/menu (ActiveMenuResponseDto)؛ GET/PUT orders/my-today (MyTodayOrderDto / UpsertMyTodayOrderRequestDto → OrderDetailDto)؛ POST orders/my-today/submit و/revise و/cancel |
+| /employee/orders | EmployeeLayout / Portal.PersonalOrdering | مخطط FE-05 | GET orders/my-history: MyOrdersQueryDto → PagedResponseDto<OrderSummaryDto> |
+| /employee/orders/{orderId:int} | EmployeeLayout / Portal.PersonalOrdering | مخطط FE-05 | GET orders/{id}: OrderDetailDto؛ تاريخ الموافقات والملخص المالي من تفاصيل الطلب؛ لا endpoint شخصي مستقل للدفعات |
+| /employee/account | EmployeeLayout / Portal.PersonalOrdering | مخطط FE-05 | GET auth/me؛ POST auth/logout؛ رابط تغيير كلمة المرور |
+| /admin و/admin/dashboard | AdministrationLayout / Portal.Administration | مدخل أولي FE-06 | GET daily-sessions/current؛ approvals/pending؛ reports/daily-financial?businessDate=yyyy-MM-dd |
+| /admin/employees | AdministrationLayout / Portal.Administration | مخطط FE-06 | GET/POST employees؛ GET/PUT employees/{id:guid}؛ PATCH employees/{id}/status؛ POST employees/{id}/reset-password؛ EmployeeSummaryDto / EmployeeDetailDto |
+| /admin/menu | AdministrationLayout / Portal.Administration | مخطط FE-06 | GET/POST food-categories؛ PUT food-categories/{id}؛ PATCH /status؛ GET food-items وfood-items/menu وfood-items/{id}؛ POST food-items؛ PUT food-items/{id}؛ PATCH /price و/availability؛ POST /archive؛ FoodCategoryDto / FoodItemDto |
+| /admin/settings | AdministrationLayout / Portal.Administration | مخطط FE-06 | GET/PUT system-settings: SystemSettingDto / UpdateSystemSettingRequestDto؛ CompanyName، RestaurantName، RestaurantPhone، DailyBudget، AllowedBudgetExcess، OpeningTime، ClosingTime، RowVersion؛ TimeZoneId وCurrencyCode للقراءة |
+| /admin/sessions | AdministrationLayout / Portal.Administration | مخطط FE-07 | GET daily-sessions: DailySessionsQueryDto → PagedResponseDto<DailySessionSummaryDto>؛ الفتح والإغلاق بواسطة scheduler فقط |
+| /admin/sessions/{dailySessionId:int} | AdministrationLayout / Portal.Administration | مخطط FE-08 | GET daily-sessions/{id} و/export/preview؛ POST /export مع RowVersion → application/pdf؛ GET /export/pdf؛ POST /complete: CompleteDailySessionRequestDto → DailySessionDetailDto |
+| /admin/approvals | AdministrationLayout / Portal.Administration | مخطط FE-07 | GET approvals/pending؛ POST approvals/{orderId}/approve و/reject: OrderApprovalDecisionRequestDto؛ GET approvals/history؛ PendingApprovalOrderDto.IsSelfApproval وOrderApprovalHistoryDto.IsSelfApproval |
+| /admin/orders | AdministrationLayout / Portal.Administration | مخطط FE-07 | GET orders: AdminOrdersQueryDto → PagedResponseDto<OrderSummaryDto>؛ GET orders/{id} للقراءة الإدارية؛ لا طلب نيابة عن موظف |
+| /admin/collections | AdministrationLayout / Portal.Administration | مخطط FE-08 | GET daily-sessions/{id}/collections؛ POST orders/{id}/collection: CollectOrderExcessRequestDto؛ POST order-payments/{id}/reverse: ReverseOrderPaymentRequestDto؛ GET order-payments |
+| /admin/reports | AdministrationLayout / Portal.Administration | مخطط FE-09 | GET reports/daily-financial و/period-financial و/employee-participation؛ DailyFinancialReportDto / PeriodFinancialReportDto / EmployeeParticipationReportItemDto |
+| /admin/audit-logs | AdministrationLayout / Portal.Administration | مخطط FE-09 | GET audit-logs: AuditLogsQueryDto → PagedResponseDto<AuditLogDto> |
+| /Error و/not-found | MainLayout / عام | رسائل عربية تقنية | لا طلب API |
 
----
+المسارات الشخصية تسمح Employee أو Admin لحسابه وحده. حساب MustChangePassword لا يصل لأي بوابة قبل إكمال التغيير.
 
-## 3. Admin Portal (`/admin/*` — `Admin` Only)
-
-| Route | Title (Arabic) | Purpose | Primary Backend Endpoints & DTOs |
-| :--- | :--- | :--- | :--- |
-| `/admin/dashboard` | لوحة التحكم | Operational command center: today's session card (`SessionOperationalStatus`, `Open/Close`), quick links to pending approvals badge, outstanding collections, export readiness, and daily summary KPIs. | `GET /api/v1/daily-sessions/current`, `GET /api/v1/approvals/pending`, `GET /api/v1/reports/daily` (`DailyFinancialReportDto`) |
-| `/admin/sessions` | الجلسات اليومية | List & filter daily sessions (`FromDate`, `ToDate`, `Status`), manual `فتح جلسة اليوم` / `فتح جلسة لتاريخ محدد`, `إغلاق الجلسة`, and entry to session cockpit. | `GET /api/v1/daily-sessions` (`PagedResponseDto<DailySessionSummaryDto>`), `POST /api/v1/daily-sessions/open-today`, `POST /api/v1/daily-sessions/open-for-date`, `POST /api/v1/daily-sessions/{id}/close` (`ConcurrencyCommandDto`) |
-| `/admin/sessions/{dailySessionId:int}` | تفاصيل الجلسة والتصدير والإتمام | Full session cockpit: financial counters (`TotalMealCost`, `TotalEmployeeExcess`, `TotalCollectedExcess`, `TotalOutstandingExcess`), export preview, **download/generate corporate Arabic PDF**, cash collection shortcut, and **Normal vs Zero-Order completion** (`DeliveryFee`, `ReceiptConfirmed`, `RestaurantSettlementConfirmed`, `RowVersion`). | `GET /api/v1/daily-sessions/{id}` (`DailySessionDetailDto`), `GET /api/v1/daily-sessions/{id}/export-preview` (`DailySessionExportPreviewDto`), `POST /api/v1/daily-sessions/{id}/export-pdf` (`application/pdf`), `GET /api/v1/daily-sessions/{id}/export-pdf/download` (`application/pdf`), `POST /api/v1/daily-sessions/{id}/complete` (`CompleteDailySessionRequestDto`) |
-| `/admin/approvals` | طلبات الاعتماد | Pending over-budget queue highlighting `IsSelfApproval`, item breakdown, approve/reject modal (`OrderRevision` + optional `DecisionNote` + `RowVersion`), plus searchable historical approval audit log. | `GET /api/v1/approvals/pending` (`PagedResponseDto<PendingApprovalOrderDto>`), `POST /api/v1/approvals/orders/{orderId}/approve` (`OrderApprovalDecisionRequestDto`), `POST /api/v1/approvals/orders/{orderId}/reject`, `GET /api/v1/approvals/history` (`PagedResponseDto<OrderApprovalHistoryDto>`) |
-| `/admin/orders` | جميع الطلبات | Cross-session admin order browser filtered by `DailySessionId`, `BusinessDate`, `Status`, `UserId`, `RequiresApprovalOnly`, `ExcessPaymentStatus`. | `GET /api/v1/orders` (`AdminOrdersQueryDto` → `PagedResponseDto<OrderSummaryDto>`), `GET /api/v1/orders/{orderId}` (`OrderDetailDto`) |
-| `/admin/collections` | التحصيل النقدي والمدفوعات | Session-scoped cash collection workbench (`PaymentStatus` filter), one-click excess collection (`OperationId` + `ExpectedOrderRevision` + `OrderRowVersion`), payment reversal with mandatory reason (`OperationId`), and global ledger history. | `GET /api/v1/daily-sessions/{id}/collections` (`DailySessionCollectionsDto`), `POST /api/v1/orders/{orderId}/payments/collect` (`CollectOrderExcessRequestDto`), `POST /api/v1/order-payments/{paymentId}/reverse` (`ReverseOrderPaymentRequestDto`), `GET /api/v1/order-payments` (`PagedResponseDto<OrderPaymentLedgerItemDto>`) |
-| `/admin/menu` | إدارة القائمة | Two-tab or split workspace: Food Categories (create/rename/activate/deactivate) + Food Items (search/filter/include archived, create, update, price update with `RowVersion`, availability toggle, archive with `RowVersion`). | `GET/POST/PUT /api/v1/food-categories*`, `PATCH /api/v1/food-categories/{id}/status`, `GET/POST/PUT /api/v1/food-items*`, `PATCH /api/v1/food-items/{id}/price`, `PATCH /api/v1/food-items/{id}/availability`, `POST /api/v1/food-items/{id}/archive` |
-| `/admin/employees` | إدارة الموظفين | Directory (`Search`, `IsActive`, `Role`, `MustChangePassword`), create employee + temporary password, edit profile/role, activate/deactivate (noting same-day eligibility rule), and reset temporary password (disabled for self). | `GET/POST /api/v1/employees`, `GET/PUT /api/v1/employees/{id}`, `PATCH /api/v1/employees/{id}/status`, `POST /api/v1/employees/{id}/reset-password` |
-| `/admin/reports` | التقارير المالية | Daily report (`FinancialCompletenessStatus`), date-range period financial report (`KnownDeliveryFees`, `SessionsWithUnknownDeliveryFeeCount`, `PeriodDailyBreakdownDto`), and employee participation report (`HasOutstandingExcessOnly`). | `GET /api/v1/reports/daily`, `GET /api/v1/reports/period`, `GET /api/v1/reports/employees` |
-| `/admin/audit-logs` | سجل التدقيق | Filterable security & operational audit trail (`FromUtc`, `ToUtc`, `ActorUserId`, `ActorType`, `Action`, `EntityType`, `EntityId`) with safe JSON diff inspector (`OldValuesJson` / `NewValuesJson`). | `GET /api/v1/audit-logs` (`PagedResponseDto<AuditLogDto>`) |
-| `/admin/settings` | إعدادات النظام | View and update `CompanyName`, `RestaurantName`, `RestaurantPhone`, `DailyBudget`, `AllowedBudgetExcess`, `OpeningTime`, `ClosingTime`, preserving `RowVersion` (`TimeZoneId = Asia/Aden` & `CurrencyCode = YER` read-only). | `GET /api/v1/system-settings` (`SystemSettingDto`), `PUT /api/v1/system-settings` (`UpdateSystemSettingRequestDto`) |
+لا توجد ضمن الـ53 نقطة API عمليات open-today أو open-for-date أو close اليدوية، ولا `/menu` أو `orders/my/today` أو `orders/{id}/payments` أو `export-pdf`. صُحّحت هذه الافتراضات في الجرد وخارطة الطريق؛ لا نضيف نقاط Backend لتوافقها.

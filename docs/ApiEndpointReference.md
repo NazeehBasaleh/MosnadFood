@@ -91,9 +91,9 @@ All protected routes default to strict `camelCase` JSON (`JsonNumberHandling.Str
 
 | Method | Route | Policy | Request / Query | Response | Concurrency |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/approvals/pending` | `AdminOnly` | `PendingApprovalsQueryDto` (Paged) | `200 PagedResponseDto<PendingApprovalOrderDto>` | `IsSelfOrder` indicator |
-| `POST` | `/api/v1/approvals/{orderId:int}/approve` | `AdminOnly` | `OrderApprovalDecisionRequestDto` | `200 OrderDetailDto` | Requires `ExpectedOrderRevision` + `OrderRowVersion` |
-| `POST` | `/api/v1/approvals/{orderId:int}/reject` | `AdminOnly` | `OrderApprovalDecisionRequestDto` | `200 OrderDetailDto` | Requires `ExpectedOrderRevision` + `OrderRowVersion` |
+| `GET` | `/api/v1/approvals/pending` | `AdminOnly` | `PendingApprovalsQueryDto` (Paged) | `200 PagedResponseDto<PendingApprovalOrderDto>` | `IsSelfApproval` indicator |
+| `POST` | `/api/v1/approvals/{orderId:int}/approve` | `AdminOnly` | `OrderApprovalDecisionRequestDto` | `200 OrderDetailDto` | Requires `OrderRevision` + `RowVersion` |
+| `POST` | `/api/v1/approvals/{orderId:int}/reject` | `AdminOnly` | `OrderApprovalDecisionRequestDto` | `200 OrderDetailDto` | Requires `OrderRevision` + `RowVersion` |
 | `GET` | `/api/v1/approvals/history` | `AdminOnly` | `ApprovalHistoryQueryDto` (Paged) | `200 PagedResponseDto<OrderApprovalHistoryDto>` | Historical decisions |
 
 ## 10. Order Payments (`OrderPaymentsController` — 2 Endpoints)

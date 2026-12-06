@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using MasnadFood.Core.Contracts.Common;
 using MosnadFood.Web.Configuration;
@@ -234,19 +235,19 @@ public sealed class MosnadApiClient(
         {
             return ApiResult<TResponse>.Failure(ArabicApiErrorMapper.FromCancellation());
         }
-        catch (OperationCanceledException ex)
+        catch (OperationCanceledException)
         {
-            logger.LogWarning(ex, "API request timed out for {Method} {Uri}", method.Method, SanitizeUriForLog(relativeUri));
+            logger.LogWarning("API request timed out for {Method} {Uri}", method.Method, SanitizeUriForLog(relativeUri));
             return ApiResult<TResponse>.Failure(ArabicApiErrorMapper.FromTimeout());
         }
         catch (HttpRequestException ex)
         {
-            logger.LogWarning(ex, "API network failure for {Method} {Uri}", method.Method, SanitizeUriForLog(relativeUri));
+            logger.LogWarning("API network failure for {Method} {Uri}", method.Method, SanitizeUriForLog(relativeUri));
             return ApiResult<TResponse>.Failure(ArabicApiErrorMapper.FromNetworkException(ex));
         }
         catch (Exception ex) when (ex is JsonException or NotSupportedException)
         {
-            logger.LogWarning(ex, "Invalid JSON payload from API for {Method} {Uri}", method.Method, SanitizeUriForLog(relativeUri));
+            logger.LogWarning("Invalid JSON payload from API for {Method} {Uri}", method.Method, SanitizeUriForLog(relativeUri));
             return ApiResult<TResponse>.Failure(ArabicApiErrorMapper.FromInvalidPayload());
         }
     }
@@ -287,14 +288,14 @@ public sealed class MosnadApiClient(
         {
             return ApiResult.Failure(ArabicApiErrorMapper.FromCancellation());
         }
-        catch (OperationCanceledException ex)
+        catch (OperationCanceledException)
         {
-            logger.LogWarning(ex, "API request timed out for {Method} {Uri}", method.Method, SanitizeUriForLog(relativeUri));
+            logger.LogWarning("API request timed out for {Method} {Uri}", method.Method, SanitizeUriForLog(relativeUri));
             return ApiResult.Failure(ArabicApiErrorMapper.FromTimeout());
         }
         catch (HttpRequestException ex)
         {
-            logger.LogWarning(ex, "API network failure for {Method} {Uri}", method.Method, SanitizeUriForLog(relativeUri));
+            logger.LogWarning("API network failure for {Method} {Uri}", method.Method, SanitizeUriForLog(relativeUri));
             return ApiResult.Failure(ArabicApiErrorMapper.FromNetworkException(ex));
         }
     }
@@ -362,14 +363,14 @@ public sealed class MosnadApiClient(
         {
             return ApiResult<BinaryFileResponse>.Failure(ArabicApiErrorMapper.FromCancellation());
         }
-        catch (OperationCanceledException ex)
+        catch (OperationCanceledException)
         {
-            logger.LogWarning(ex, "Binary API request timed out for {Method} {Uri}", method.Method, SanitizeUriForLog(relativeUri));
+            logger.LogWarning("Binary API request timed out for {Method} {Uri}", method.Method, SanitizeUriForLog(relativeUri));
             return ApiResult<BinaryFileResponse>.Failure(ArabicApiErrorMapper.FromTimeout());
         }
         catch (HttpRequestException ex)
         {
-            logger.LogWarning(ex, "Binary API network failure for {Method} {Uri}", method.Method, SanitizeUriForLog(relativeUri));
+            logger.LogWarning("Binary API network failure for {Method} {Uri}", method.Method, SanitizeUriForLog(relativeUri));
             return ApiResult<BinaryFileResponse>.Failure(ArabicApiErrorMapper.FromNetworkException(ex));
         }
     }
@@ -382,8 +383,18 @@ public sealed class MosnadApiClient(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(relativeUri);
 
-        var normalizedPath = relativeUri.TrimStart('/');
-        var request = new HttpRequestMessage(method, normalizedPath)
+        // Only API-relative resource paths are accepted. Never send a circuit's JWT
+        // to an absolute URL, an origin-relative URL, or a path outside /api/v1/.
+        var path = relativeUri.Split('?', 2)[0];
+        if (!Regex.IsMatch(path, @"\A[a-zA-Z0-9][a-zA-Z0-9/_-]*\z") ||
+            path.StartsWith("api/", StringComparison.OrdinalIgnoreCase) ||
+            relativeUri.Contains('#') || relativeUri.Contains('\\') || relativeUri.Any(char.IsControl))
+        {
+            content?.Dispose();
+            throw new ArgumentException("Use an API-relative resource path, for example health/live.", nameof(relativeUri));
+        }
+
+        var request = new HttpRequestMessage(method, relativeUri)
         {
             Content = content
         };
@@ -408,6 +419,12 @@ public sealed class MosnadApiClient(
         CancellationToken cancellationToken)
     {
         var statusCode = (int)response.StatusCode;
+        // All 401 variants invalidate the local session, including unknown codes,
+        // malformed bodies and failures while reading an error response.
+        if (statusCode == 401)
+        {
+            authSessionAccessor.Clear();
+        }
         string? rawBody = null;
 
         try
@@ -429,14 +446,6 @@ public sealed class MosnadApiClient(
 
                 if (problem is not null)
                 {
-                    if (statusCode == 401 &&
-                        (string.Equals(problem.ErrorCode, ApiErrorCodeCatalog.AuthTokenExpired, StringComparison.OrdinalIgnoreCase) ||
-                         string.Equals(problem.ErrorCode, ApiErrorCodeCatalog.AuthTokenRevoked, StringComparison.OrdinalIgnoreCase) ||
-                         string.Equals(problem.ErrorCode, ApiErrorCodeCatalog.AuthUnauthorized, StringComparison.OrdinalIgnoreCase)))
-                    {
-                        authSessionAccessor.Clear();
-                    }
-
                     return ArabicApiErrorMapper.FromProblemDetails(problem, statusCode);
                 }
             }

@@ -10,9 +10,8 @@ namespace MosnadFood.Web.Configuration;
 public sealed class ApiClientOptions : IValidatableObject
 {
     public const string SectionName = "ApiClient";
-    public const string LegacyBaseUrlKey = "ApiBaseUrl";
 
-    [Required(ErrorMessage = "ApiClient:BaseUrl (or ApiBaseUrl) is required.")]
+    [Required(ErrorMessage = "ApiClient:BaseUrl is required.")]
     public string BaseUrl { get; set; } = string.Empty;
 
     [Range(5, 120, ErrorMessage = "ApiClient:TimeoutSeconds must be between 5 and 120 seconds.")]
@@ -58,6 +57,11 @@ public sealed class ApiClientOptions : IValidatableObject
             yield return new ValidationResult(
                 "ApiClient:BaseUrl must not contain credentials, query strings, or URL fragments.",
                 [nameof(BaseUrl)]);
+        }
+
+        if (uri.AbsolutePath.TrimEnd('/') != "/api/v1")
+        {
+            yield return new ValidationResult("ApiClient:BaseUrl must end in /api/v1/.", [nameof(BaseUrl)]);
         }
     }
 }

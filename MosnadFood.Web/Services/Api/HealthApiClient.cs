@@ -6,13 +6,13 @@ public sealed class HealthApiClient(IApiClient apiClient) : IHealthApiClient
 {
     public Task<ApiResult<HealthStatusDto>> GetLivenessAsync(CancellationToken cancellationToken = default) =>
         apiClient.GetAsync<HealthStatusDto>(
-            "api/v1/health/live",
+            "health/live",
             requiresAuthentication: false,
             cancellationToken);
 
     public Task<ApiResult<HealthStatusDto>> GetReadinessAsync(CancellationToken cancellationToken = default) =>
         apiClient.GetAsync<HealthStatusDto>(
-            "api/v1/health/ready",
+            "health/ready",
             requiresAuthentication: false,
             cancellationToken);
 }

@@ -1,7 +1,20 @@
-﻿@page "/"
-
-<PageTitle>Home</PageTitle>
-
-<h1>Hello, world!</h1>
-
-Welcome to your new app.
+@page "/"
+<PageTitle>مسند فود</PageTitle>
+<h1>مسند فود</h1>
+<p>وجبات الغداء لموظفي مسند.</p>
+<AuthorizeView>
+    <Authorized>
+        @if (context.User.HasClaim(PortalPolicies.PasswordChangeClaim, "true"))
+        {
+            <a class="mf-link" href="auth/change-password">تغيير كلمة المرور المؤقتة</a>
+        }
+        else
+        {
+            <a class="mf-link" href="employee/today">طلبي الشخصي</a>
+            <AuthorizeView Policy="@PortalPolicies.Administration" Context="adminState">
+                <p><a class="mf-link" href="admin/dashboard">بوابة الإدارة</a></p>
+            </AuthorizeView>
+        }
+    </Authorized>
+    <NotAuthorized><a class="mf-link" href="auth/login">تسجيل الدخول</a></NotAuthorized>
+</AuthorizeView>

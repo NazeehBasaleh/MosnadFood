@@ -1,15 +1,17 @@
-# Mosnad Food — Frontend Incremental Delivery Roadmap
+# مسند فود — خارطة تطوير الواجهة
 
-Each vertical slice delivers runnable, tested Blazor screens built strictly atop verified `MasnadFood.Api` endpoints.
+كل مرحلة شريحة رأسية: مراجعة العقود، تصميم الحالات، تنفيذ UI، ربط API الحقيقي، تحقق الرحلة، إصلاح عيوب التكامل وتسجيل دليل فعلي. لا نشر تلقائي.
 
-| Phase | Slice Name | Scope & Deliverables | Backend / Prerequisite Dependencies |
-| :--- | :--- | :--- | :--- |
-| **FE-01** *(Done)* | **Frontend Architecture & API Foundation** | Clean project layout, `ApiClientOptions` + `ValidateOnStart`, `MosnadApiClient` (`IHttpClientFactory`, `ContractJsonSerializerOptions`), `ArabicApiErrorMapper`, `IdempotentOperationTracker`, `AsyncSubmitGuard`, circuit-scoped `IAuthSessionAccessor`, RTL `App.razor` shell, `HealthApiClient` + automated `MosnadFood.WebTests` (`31` tests), architectural docs & live readiness audit. | `MasnadFood.Core` contracts, `/api/v1/health/{live,ready}` |
-| **FE-02** | **Core RTL Layout Shells & Shared UI Primitives** | `AppShell`, `PortalNavLayout` (Employee mobile-first + Admin desktop rail + Admin/Employee quick switch), `StatusBadge`, `MoneyDisplay` (`YER`), `ApiErrorBanner`, `SessionCountdownBanner`, `BudgetMeter`, `ConfirmActionModal`, `DataPager`, `EmptyStateCard`. Bunit/component render verification. | FE-01 SCSS design system (`.mf-*`) & `ArabicApiErrorMapper` |
-| **FE-03** | **Authentication, Session Custody & Route Guards** | Typed `IAuthApiClient`, `/auth/login`, `/auth/change-password`, Blazor `AuthenticationStateProvider` integrated with circuit/encrypted server cookie store, automatic `MustChangePassword` enforcement, role-based route authorization (`Admin` vs `Employee`), and logout cleanup. | Deployed API + Seeded Roles/Settings + `bootstrap-admin` (`db85388`) |
-| **FE-04** | **Employee Daily Lunch Workspace (`/employee/today`)** | Live `CurrentDailySessionDto` banner + Yemen-time cutoff countdown, active menu catalog by category (`GET /api/v1/menu`), interactive cart with budget & excess bar, draft upsert, submit, revise rejected/submitted orders, cancel confirmation, `MENU_PRICE_CHANGED` refresh flow. | FE-02 + FE-03 + Employee endpoints |
-| **FE-05** | **Employee Order History & Account Views** | `/employee/orders` paginated filterable history, `/employee/orders/{orderId}` financial breakdown & approval timeline, `/employee/account` profile & password rotation entry. | FE-04 |
-| **FE-06** | **Admin Dashboard, Settings, Employees & Menu Management** | `/admin/dashboard`, `/admin/settings` (`RowVersion` protected), `/admin/employees` CRUD + activate/deactivate + temp password reset, `/admin/menu` categories + food items + price/availability/archive concurrency handling. | FE-03 Admin authorization |
-| **FE-07** | **Admin Daily Sessions & Over-Budget Approvals** | `/admin/sessions` lifecycle (`open-today`, `open-for-date`, `close`), `/admin/approvals` pending queue with `IsSelfApproval` alert + `OrderRevision` & `RowVersion` approve/reject + approval history log, `/admin/orders` global order browser. | FE-06 |
-| **FE-08** | **Cash Collection, Payment Reversals & Restaurant PDF Export/Completion** | `/admin/collections` session excess collection (`IdempotentOperationTracker`), ledger reversal modal with mandatory reason, `/admin/sessions/{id}` export preview + browser PDF file stream download (`export-pdf`, `export-pdf/download`) + Normal/Zero-Order session completion (`DeliveryFee`, settlement checkboxes). | FE-07 |
-| **FE-09** | **Financial Reports, Audit Logs & End-to-End Verification** | `/admin/reports` (daily completeness, period breakdown, employee participation) + `/admin/audit-logs` JSON diff viewer + full E2E browser/Playwright/bUnit regression pass and production deployment checklist. | FE-08 |
+| المرحلة | النطاق | الحالة / الاعتماد |
+| :--- | :--- | :--- |
+| FE-01 | المعمارية، فحص المشروع وSCSS، إعداد API، HTTP والعقود والأخطاء، أساس المصادقة والسياسات، فصل البوابتين، جرد المسارات، فحص الاتصال وسجل المشكلات وخطة التهيئة | تنفيذ تقني مكتمل للمراجعة؛ الاتصال البعيد يعيد 500. [التقرير العربي](FE-01ImplementationReport.ar.md) |
+| FE-02 | أغلفة RTL المتجاوبة: إدارة Desktop First وموظف Mobile First وتبديل البوابات؛ StatusBadge وMoneyDisplay YER وApiErrorBanner وBudgetMeter وConfirmActionModal وDataPager وEmptyState | **لم تبدأ؛ تنتظر مراجعة FE-01** |
+| FE-03 | login، تغيير كلمة المرور مع الرمز البديل، الخروج العالمي، auth/me، عمر الدائرة وإعادة التحقق والتوجيه، CSRF واستمرار آمن عند الحاجة | API مستضاف وصحي؛ seeders وbootstrap-admin ببيانات المالك؛ تدوير SQL قبل الإنتاج |
+| FE-04 | غداء اليوم والقائمة والسلة وميزانية الموظف وحفظ draft وsubmit وrevise وcancel؛ حالات الفتح والإغلاق أثناء المراجعة وتغيّر السعر | FE-02 وFE-03؛ food-items/menu وorders/my-today |
+| FE-05 | سجل الطلبات الشخصي وتفاصيل الطلب والحساب | orders/my-history وorders/{id} وauth/me |
+| FE-06 | لوحة الإدارة والإعدادات والموظفون والقائمة | Admin وسياسات Backend الحية؛ CRUD المعتمد فقط |
+| FE-07 | تصفّح الجلسات والطلبات والموافقات وتاريخها | GET daily-sessions؛ الفتح والإغلاق آليان عبر scheduler؛ **لا endpoints يدوية** |
+| FE-08 | التحصيل والعكس ودفتر المدفوعات وتصدير PDF والإتمام Normal/ZeroOrder | daily-sessions/{id}/export و/export/pdf و/complete؛ OperationId ثابت لنفس payload |
+| FE-09 | التقارير اليومية والفترية والمشاركة والتدقيق والتحقق الشامل وتجهيز النشر | reports/daily-financial و/period-financial و/employee-participation وaudit-logs |
+
+الـBackend baseline المعتمد يبقى 53 endpoint و12 controller و79 DTO و12 entity و17 table و3 migrations و286 اختبارًا ناجحًا بحسب تسليم API-14. اختبارات الواجهة مستقلة ولا تعني إعادة اعتماد Backend أو تشغيله على الإنتاج.

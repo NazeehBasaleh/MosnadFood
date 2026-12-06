@@ -1,92 +1,49 @@
-# Mosnad Food — Frontend Architecture (FE-01)
+# مسند فود — معمارية الواجهة FE-01
 
-## 1. Overview and Runtime Model
+تاريخ المراجعة: 2026-12-06. هذا أساس تقني للمراجعة قبل FE-02، وليس تنفيذًا لشاشات الأعمال.
 
-- **Project:** `MosnadFood.Web`
-- **Framework:** ASP.NET Core Blazor Web App on `.NET 10` using `@rendermode InteractiveServer` (`App.razor`, `Routes.razor`, `Program.cs`).
-- **Direction & Typography:** Arabic RTL (`<html lang="ar" dir="rtl">`), Bootstrap 5 RTL (`bootstrap.rtl.min.css`), Google Font `Readex Pro`, and scoped `.mf-app` design system (`wwwroot/css/design-system/mosnadfood.css`).
-- **Clean Boundary Rule:** `MosnadFood.Web` references **only** `MasnadFood.Core` for shared contracts, enums, validation attributes, and `ContractJsonSerializerOptions.Default`. It does **not** reference `MasnadFood.EF`, `MasnadFood.Api`, or SQL Server connection strings.
+## حدود المشاريع ونمط التشغيل
 
----
+تطبيق واحد: `MosnadFood.Web`، بإطار .NET 10 وBlazor Interactive Server فقط. يعتمد على `MasnadFood.Core` لإعادة استخدام العقود الـ79 والتعدادات والتحقق والتسلسل. لا يعتمد على API أو EF ولا يفتح اتصال SQL.
 
-## 2. Folder & Responsibility Architecture
+المسار: المتصفح ← اتصال Blazor/SignalR ← خدمات الدائرة على خادم الواجهة ← HTTPS REST API ← قاعدة البيانات. لا يُرسل JWT إلى JavaScript أو browser storage أو HTML أو claims الواجهة، ولا يُضاف إلى روابط التنزيل.
 
-```text
-MosnadFood.Web/
-├── Configuration/
-│   └── ApiClientOptions.cs           # Strongly-typed API options (BaseUrl, Timeouts, Dev diagnostics)
-├── Extensions/
-│   └── ServiceCollectionExtensions.cs # DI registration, ValidateOnStart, IHttpClientFactory pipeline
-├── Services/
-│   ├── Api/
-│   │   ├── ApiResult.cs              # ApiResult, ApiResult<T>, BinaryFileResponse (PDF)
-│   │   ├── HealthApiClient.cs        # Anonymous /api/v1/health/{live,ready} client
-│   │   ├── IApiClient.cs             # Server-side JSON & binary HTTP abstraction
-│   │   ├── IHealthApiClient.cs
-│   │   ├── MosnadApiClient.cs        # IHttpClientFactory client + strict ContractJsonSerializerOptions
-│   │   ├── OperationSafetyContext.cs # IdempotentOperationTracker & AsyncSubmitGuard
-│   │   └── QueryStringBuilder.cs     # DateOnly, UTC DateTimeOffset, Enum, Paged query formatting
-│   ├── Auth/
-│   │   ├── AuthSessionState.cs       # Immutable circuit auth snapshot
-│   │   ├── BearerTokenHandler.cs     # Applies token from HttpRequestMessage.Options only
-│   │   ├── CircuitAuthSessionAccessor.cs # Scoped per SignalR circuit (no singleton/browser JWT)
-│   │   └── IAuthSessionAccessor.cs
-│   └── Errors/
-│       ├── ApiError.cs               # Normalized Arabic UI error contract
-│       ├── ApiErrorCategory.cs
-│       ├── ApiErrorCodeCatalog.cs    # Mirrors backend ApiErrorCodes strings
-│       └── ArabicApiErrorMapper.cs   # Maps RFC 9457 ApiProblemDetails & transport errors
-├── Components/
-│   ├── App.razor                     # <html lang="ar" dir="rtl">, Bootstrap RTL, .mf-app
-│   ├── Routes.razor
-│   ├── Layout/
-│   └── Pages/
-└── wwwroot/css/design-system/        # Dart Sass modular design system (--mf-*, .mf-*)
-```
+## التنظيم المنفّذ
 
----
-
-## 3. Dual-Portal Product Architecture Inside One App
-
-`MosnadFood.Web` delivers a cohesive corporate lunch platform organized into three route zones sharing one authentication boundary and one visual identity:
-
-1. **Authentication Zone (`/auth/*`)**
-   - Public entry (`/auth/login`) and mandatory temporary-password rotation (`/auth/change-password`).
-   - Enforces backend `MustChangePassword` before routing to either portal.
-
-2. **Employee Daily Lunch Portal (`/employee/*`, Mobile-First RTL)**
-   - Optimized for fast daily ordering before `10:50 AM Asia/Aden` cutoff on mobile and desktop viewports.
-   - Primary workflows: live daily session status + countdown, menu browsing by category, cart & budget progress meter (`BasicBudget` vs `AllowedBudgetExcess` vs `EmployeeShare`), draft/submit/revise/cancel order, and personal order/excess history.
-   - Serves **both** `Employee` and `Admin` users when ordering personal daily lunch.
-
-3. **Administrative Operations Portal (`/admin/*`, Desktop-First RTL + Quick Portal Switch)**
-   - Designed for HR/Operations Administrators with collapsible RTL navigation rail (`260px`) and high-density `.mf-table` / split approval panels.
-   - Seamless top-bar switcher between **بوابة الإدارة** (`/admin/dashboard`) and **طلبي الشخصي** (`/employee/today`) without re-authenticating because an `Admin` also holds personal meal ordering capability (`RoleNames.Admin`).
-   - Primary workflows: dashboard, employees & eligibility, categories & menu items, system settings, daily session lifecycle, pending excess approvals (highlighting `IsSelfApproval`), cash collection & ledger reversals, restaurant aggregated PDF export & session completion, financial daily/period/employee reports, and audit logs.
-
----
-
-## 4. Blazor Interactive Server Authentication & Security Architecture (Designed for FE-03)
-
-- **Strict Server-Side Token Custody:** Backend JWT (`LoginResponseDto.AccessToken`) stays strictly in server process memory inside circuit-scoped `CircuitAuthSessionAccessor` (or ASP.NET Core encrypted server auth cookie / circuit store), **never** written to browser `localStorage`, `sessionStorage`, or JS-readable cookies.
-- **No Singleton User State:** Auth session (`IAuthSessionAccessor`), API client (`IApiClient`), and idempotency tracker (`IdempotentOperationTracker`) are registered `Scoped` per Blazor SignalR circuit so concurrent users never cross-contaminate tokens or `OperationId`s.
-- **No Pooled `IHttpClientFactory` Handler Scope Leak:** Because `IHttpClientFactory` creates message handlers in its own pooled DI scope, `BearerTokenHandler` reads the access token from `HttpRequestMessage.Options` (`BearerTokenHandler.AccessTokenOptionKey`) attached per request by the circuit-scoped `MosnadApiClient`, guaranteeing strict circuit isolation.
-- **Prerender & Navigation Safety:** Interactive routes check authentication and `MustChangePassword` state after circuit attachment (or via ASP.NET Core `AuthenticationStateProvider` backed by HttpOnly encrypted server session cookie if full-page reload persistence is enabled in FE-03). During pre-render, unauthenticated SSR never triggers privileged backend mutations or leaks internal state.
-- **Zero Secrets in Client Markup:** `ApiClientOptions` contains only API URL and timeout values; SQL Server connection strings remain strictly outside `MosnadFood.Web`.
-
----
-
-## 5. Planned FE-02 Shared UI Component Inventory
-
-Before building Employee (FE-04+) and Admin (FE-06+) screens, FE-02 will establish reusable Blazor components directly on top of `--mf-*` tokens and `.mf-*` primitives in `MosnadFood.Web/wwwroot/css/design-system/`:
-
-| Component | Purpose | Foundation Backing |
+| المنطقة | المجلد / التخطيط | سياسة الوصول |
 | :--- | :--- | :--- |
-| `AppShell` / `PortalNavLayout` | Responsive RTL shell supporting Employee mobile bar + Admin desktop sidebar + Admin/Employee portal switcher | `.mf-app`, `--mf-brand-gradient`, `--mf-bg-surface` |
-| `StatusBadge` | Maps `DailySessionStatus`, `SessionOperationalStatus`, `OrderStatus`, `ExcessPaymentStatus`, `ApprovalDecision`, `FinancialCompletenessStatus` to `.mf-badge--*` | `MasnadFood.Core.Enums` & `DailySessionContracts` |
-| `MoneyDisplay` | Renders amounts with `tabular-nums`, explicit currency `YER` (`ر.ي`), and distinct visual treatment for company share vs employee excess | `SystemDefaults.CurrencyCode`, `@include mf-tabular-nums` |
-| `ApiErrorBanner` / `FieldValidationSummary` | Displays localized `ApiError.UserMessageAr`, clickable retry when `IsRetryable`, re-login prompt when `RequiresReauthentication`, conflict refresh button when `IsConcurrencyConflict`, and optional `TraceId` copy | `ApiError`, `ArabicApiErrorMapper` |
-| `SessionCountdownBanner` | Server-synced (`ServerUtcNow`, `RemainingSecondsToClose`, `Asia/Aden`) live status & cutoff warning without trusting browser clock for authority | `CurrentDailySessionDto` |
-| `BudgetMeter` | Stacked bar showing `OrderTotal`, `BasicBudget`, `AllowedBudgetExcess`, `CompanyShare`, and `ProjectedEmployeeShare` / `EmployeeShare` | `OrderFinancialSummaryDto` |
-| `ConfirmActionModal` | Accessible RTL confirmation dialog integrating `AsyncSubmitGuard` for destructive/financial actions (cancel order, approve/reject, collect, reverse, complete session) | `AsyncSubmitGuard` |
-| `DataPager` & `EmptyStateCard` | Standardized Arabic pagination bound to `PagedResponseDto<T>` (`Page`, `PageSize`, `TotalCount`, `TotalPages`) + loading skeletons | `PagedResponseDto<T>` |
+| مداخل المصادقة | `Components/Pages/Auth` / `MainLayout` | login وaccess-denied عامان؛ change-password يستخدم Portal.PasswordChange |
+| الإدارة | `Components/Pages/Administration` / `AdministrationLayout` | Portal.Administration |
+| الطلب الشخصي | `Components/Pages/Employee` / `EmployeeLayout` | Portal.PersonalOrdering |
+
+يطبّق كل مجلد بوابة سياسته وتخطيطه في `_Imports.razor` حتى ترثهما الصفحات الجديدة. لا توجد مسارات catch-all توحي بأن شاشات غير منفّذة متاحة.
+
+الإدارة مخصّصة لتخطيط Desktop First: شريط جانبي وجداول كثيفة في FE-02. الموظف مخصّص لتخطيط Mobile First: مهمة يومية واحدة وتنقل مختصر في FE-02. المنفّذ حاليًا تخطيطان أوليان وروابط انتقال، دون sidebar أو مكونات أعمال مكتملة. يحتفظ Admin بإمكانية الوصول إلى طلبه الشخصي حتى إن كانت قائمة أدواره تحتوي Admin فقط. لا يوجد اختيار لموظف آخر عند الطلب.
+
+## المصادقة والتفويض
+
+- `IAuthSessionAccessor` و`IApiClient` و`CircuitAuthenticationStateProvider` و`IdempotentOperationTracker` خدمات Scoped لكل دائرة. لا توجد حالة مستخدم Singleton.
+- يحوّل provider بيانات `CurrentUserDto` الموثوقة من استجابة API إلى هوية .NET؛ لا يفك JWT ويثق بمحتواه محليًا ولا يحتاج مفتاح توقيع Backend.
+- السياسة الإدارية تشترط حسابًا مصادقًا ونشطًا ودور Admin وإكمال تغيير كلمة المرور. سياسة الطلب الشخصي تقبل Employee أو Admin بنفس الشروط. سياسة تغيير كلمة المرور تسمح بالحساب النشط قبل إكمال التغيير.
+- `AuthorizeRouteView` يحجب التنقل داخل الدائرة. middleware المصادقة والتفويض يحمي الطلب المباشر للمسارات المحمية ويحوّل المجهول إلى login. إعداد cookie موجود للاستجابة لتحديات HTTP فقط؛ FE-01 لا يُصدر cookie ولا ينفّذ login.
+- prerender معطّل عند حد `Routes` و`HeadOutlet` لتفادي اختلاف هوية SSR عن هوية الدائرة وتكرار الطلبات. لا يُستخدم persisted component state لحفظ أسرار.
+- JWT محفوظ في ذاكرة الخادم فقط. انتهاء صلاحيته عند القراءة يمسح الجلسة، وأي HTTP 401 يمسحها حتى إذا كان الخطأ HTML أو ذا رمز غير معروف.
+- إعادة تحميل الصفحة أو إنشاء دائرة جديدة تبدأ بجلسة مجهولة. إعادة الاتصال بالدائرة نفسها تتبع عمر الدائرة في Blazor. تسجيل الدخول وتغيير كلمة المرور والخروج العالمي والتحقق الدوري من `auth/me` والتنقل التلقائي بعد المصادقة ضمن FE-03؛ لم تُنفّذ في FE-01.
+- إذا أُضيف استمرار عبر إعادة التحميل في FE-03، فيجب استخدام معرف جلسة عشوائي opaque داخل HttpOnly/Secure cookie، مع JWT في مخزن الخادم، وحماية CSRF للعمليات. لا يوضع JWT نفسه داخل cookie.
+- سياسات API الحية تبقى المرجع النهائي للدور والتعطيل وSecurityStamp والملكية؛ حجب الروابط وحده لا يجيز عملية.
+
+## HTTP والعقود والأخطاء
+
+`ApiClientOptions` و`FrontendHostOptions` مع `ValidateOnStart`، وإعداد Production مستقل بالعناوين المعتمدة. عميل مسمى عبر IHttpClientFactory؛ handler لا يقرأ جلسة المستخدم من نطاقه المجمّع، بل يستقبل JWT عبر `HttpRequestMessage.Options` لكل طلب.
+
+عنوان القاعدة ينتهي بـ `/api/v1/`، والمسارات نسبية مثل `health/live`. يرفض العميل الروابط المطلقة و/ البادئة والخروج بـ .. والمسارات المشفّرة غير المسموحة وإعادة بادئة api/v1. التحويل التلقائي HTTP redirect معطّل. HTTPS إلزامي، عدا HTTP loopback في Development.
+
+`ContractJsonSerializerOptions.Default` مشترك، دون نسخ DTOs. يدعم camelCase وstring enums الصارمة وDateOnly وTimeOnly وUTC DateTimeOffset وdecimal وRowVersion Base64. الوقت التجاري Asia/Aden والعملة YER كما في Backend.
+
+`ArabicApiErrorMapper` يعالج ProblemDetails وHTML غير المتوقع وأخطاء النقل دون عرض body أو exception للمستخدم. تُحفظ errors وtraceId لتوظيفها في مكونات FE-02/03. مكونات العرض العامة وإدارة أخطاء الحقول ليست ضمن هذه المرحلة.
+
+## دورة تطوير كل شريحة لاحقة
+
+مراجعة Controller وDTO الفعليين ← تصميم حالات تحميل/فراغ/نجاح/فشل/تعطيل ← تنفيذ Razor ← ربط API الفعلي ← التحقق من الرحلة ← إصلاح العيوب ← تسجيل الدليل. لا تُعد استجابات الاختبارات المعزولة إثباتًا لنجاح التكامل البعيد.
+
+مرجع التنفيذ: [دليل HTTP](FrontendApiIntegration.md)، [المسارات](FrontendRoutes.md)، [المشكلات](IntegrationIssues.md)، [التقرير العربي](FE-01ImplementationReport.ar.md).

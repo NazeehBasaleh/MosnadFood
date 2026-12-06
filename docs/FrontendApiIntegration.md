@@ -1,56 +1,68 @@
-# Mosnad Food — Frontend API Integration Guide (FE-01)
+# مسند فود — دليل HTTP والتكامل FE-01
 
-## 1. Configuration & Startup Validation
+## الإعداد بحسب البيئة
 
-`MosnadFood.Web` configures backend API connectivity through `ApiClientOptions` (`MosnadFood.Web/Configuration/ApiClientOptions.cs`), registered via `AddFrontendApiIntegration` (`MosnadFood.Web/Extensions/ServiceCollectionExtensions.cs`):
+| الخيار | القيمة المعتمدة / القاعدة |
+| :--- | :--- |
+| FrontendHost:PublicBaseUrl | https://mosnadfood.runasp.net/ |
+| ApiClient:BaseUrl | https://mosnadfoodapi.runasp.net/api/v1/ |
+| TimeoutSeconds | 30؛ المسموح 5..120 |
+| PdfTimeoutSeconds | 90؛ المسموح 10..180 |
+| Production AllowedHosts | mosnadfood.runasp.net |
 
-- **Primary Section:** `ApiClient` (`BaseUrl`, `TimeoutSeconds` `[5..120]`, `PdfTimeoutSeconds` `[10..180]`, `IncludeDiagnosticDetailsInDevelopment`)
-- **Backward-Compatible Key:** falls back cleanly to root `ApiBaseUrl` when `ApiClient:BaseUrl` is empty (e.g., `"ApiBaseUrl": "https://mosnadfoodapi.runasp.net"`).
-- **Startup Guard:** `ValidateDataAnnotations().ValidateOnStart()` guarantees an invalid or missing `BaseUrl`, non-HTTP/HTTPS scheme, or embedded URL credentials/query/fragment fails immediately on startup.
-- **No Database Secrets:** `MosnadFood.Web` contains zero SQL Server connection strings and does not reference `MasnadFood.EF`.
+ملفات `appsettings.json` و`appsettings.Development.json` و`appsettings.Production.json` لا تحتوي أسرارًا. الأولوية القياسية: الإعداد العام ثم ملف البيئة ثم environment variables / command line. لتوجيه التطوير إلى API محلي معتمد اضبط `ApiClient__BaseUrl=http://localhost:<port>/api/v1/` في Development فقط. القيمة الافتراضية للتطوير هي API المعتمد وليست خادمًا محليًا مفترضًا.
 
----
+حُذف fallback القديم `ApiBaseUrl` لتجنّب غموض بادئة الإصدار. تستخدم كل الخدمات مسارات مثل `orders/my-today` و`health/live` دون `api/v1/` أو / في البداية. تفشل الإعدادات غير الصالحة عند بدء التشغيل. أي تغيير لعنوان الإنتاج يجب أن يكون قرارًا تشغيليًا صريحًا.
 
-## 2. Serialization & Transport Rules (`MosnadApiClient`)
+## استخدام العقود
 
-- **Shared Serializer:** Uses `ContractJsonSerializerOptions.Default` from `MasnadFood.Core.Contracts.Common`:
-  - `camelCase` property naming and dictionary keys
-  - `JsonNumberHandling.Strict`
-  - Strict string-only enum serialization/deserialization (rejects raw integers)
-  - Built-in support for `DateOnly` (`yyyy-MM-dd`), `TimeOnly`, UTC `DateTimeOffset`, `decimal`, and Base64 `RowVersion` strings
-- **Typed Query Formatting (`QueryStringBuilder`):** Formats `DateOnly` as `yyyy-MM-dd`, UTC `DateTimeOffset` as ISO-8601 `"O"`, enums via name, and skips null/blank filter values.
-- **Per-Request Cancellation & Split Timeouts:** `HttpClient` `"MosnadApi"` sets `Timeout = Timeout.InfiniteTimeSpan`, while `MosnadApiClient` applies linked `CancellationTokenSource` timeouts per operation type (`TimeoutSeconds` for JSON APIs, `PdfTimeoutSeconds` for binary PDF export/download), cleanly distinguishing caller cancellation from network timeouts.
-- **Strict Non-Idempotent Safety:** `MosnadApiClient` configures **zero automatic HTTP retries**. Mutations (`POST`, `PUT`, `PATCH`, `DELETE`) never blindly retry on `503`, `429`, or timeout.
+```csharp
+// مثال استهلاك مستقبلي للعقد الحقيقي؛ شاشة الطلب ليست منفّذة في FE-01.
+var result = await apiClient.GetAsync<MyTodayOrderDto>(
+    "orders/my-today", cancellationToken: cancellationToken);
+```
 
----
+العميل المتخصص المنفّذ حاليًا هو `IHealthApiClient`. تضاف واجهات كل ميزة مع شريحتها، دون بناء جميع العملاء أو الصفحات مسبقًا. `IApiClient` يتيح GET/POST/PUT/PATCH/DELETE وJSON وPDF.
 
-## 3. RFC 9457 Error Handling & Arabic UI Mapping
+يُعاد استخدام `MasnadFood.Core.Contracts.Common.ContractJsonSerializerOptions.Default`: camelCase، أعداد decimal دون تحويل نصي، enums نصية مع رفض الأرقام والأسماء المجهولة، DateOnly وTimeOnly وUTC DateTimeOffset. يحتفظ العميل بسلسلة RowVersion كما أعادها الخادم. QueryStringBuilder يستخدم ISO والتوقيت UTC وترميز query.
 
-All non-2xx responses are parsed cleanly as `ApiProblemDetails` and translated by `ArabicApiErrorMapper` into `ApiError`:
+## أمن النقل ودورة الطلب
 
-| HTTP Status | Primary ErrorCode Examples | `ApiErrorCategory` | Frontend UI Behavior |
-| :--- | :--- | :--- | :--- |
-| `400` | `VALIDATION_ERROR`, `AUTH_WEAK_PASSWORD` | `Validation` | Display Arabic summary + bind `SafeFieldErrors` onto matching form controls. |
-| `401` | `AUTH_UNAUTHORIZED`, `AUTH_TOKEN_EXPIRED`, `AUTH_TOKEN_REVOKED`, `AUTH_INVALID_CREDENTIALS` | `Unauthorized` | When `RequiresReauthentication == true`, `MosnadApiClient` clears `IAuthSessionAccessor` and redirects to `/auth/login`. |
-| `403` | `AUTH_PASSWORD_CHANGE_REQUIRED`, `AUTH_ACCOUNT_DISABLED`, `AUTH_FORBIDDEN_ROLE`, `AUTH_RESOURCE_FORBIDDEN` | `Forbidden` | Redirect to `/auth/change-password` if `RequiresPasswordChange`; otherwise render Arabic access notice. |
-| `404` | `RESOURCE_NOT_FOUND`, `PAYMENT_NOT_FOUND` | `NotFound` | Render empty/not-found state with navigation back to list. |
-| `409` | `CONCURRENCY_CONFLICT`, `ORDER_REVISION_CONFLICT`, `MENU_PRICE_CHANGED`, `OPERATION_ID_CONFLICT`, `EXCESS_ALREADY_COLLECTED` | `Conflict` | Prompt user to refresh state (`IsConcurrencyConflict`); for `IsMenuPriceChanged`, reload `/api/v1/menu` and update expected item prices. |
-| `422` | `ORDER_CUTOFF_PASSED`, `ORDER_EXCEEDS_MAX_LIMIT`, `SESSION_EXPORT_BLOCKED_PENDING_APPROVALS`, `SESSION_COMPLETION_BLOCKED_UNPAID_EXCESS` | `DomainRule` | Render domain explanation banner preserving `TraceId` when needed. |
-| `423` | `AUTH_LOCKED_OUT` | `Locked` | Inform user account is temporarily locked. |
-| `429` | `RATE_LIMIT_EXCEEDED` | `RateLimited` | Mark `IsRetryable = true`; allow user-triggered retry after brief pause. |
-| `500` / `503` | `INTERNAL_SERVER_ERROR`, `SERVICE_UNAVAILABLE`, `PDF_GENERATION_FAILED` | `Unexpected` / `ServiceUnavailable` | Never expose stack traces or raw internals; display Arabic banner + optional `TraceId`. |
+- العميل Scoped؛ يحمل كل طلب token الخاص بدائرته في request options، ويضيفه handler إلى Authorization. لا يوجد Authorization افتراضي مشترك.
+- الصحة تستخدم `requiresAuthentication: false` فلا تُرسل JWT حتى عند وجود جلسة.
+- يُرفض أي مسار يخرج عن API-relative resource path قبل الإرسال؛ redirects معطّلة.
+- مهلة linked CancellationTokenSource لكل طلب مع مهلة PDF منفصلة وإلغاء من المستدعي.
+- لا retries تلقائية للعمليات. IsRetryable إرشاد للواجهة وليس إذنًا بإعادة POST عشوائيًا.
+- خدمات التتبع والتحكم في الإرسال موجودة؛ الاستفادة الفعلية في الشاشات المالية تأتي مع شريحتها.
 
----
+## معالجة الفشل المشتركة
 
-## 4. Concurrency, Revision, Financial Idempotency & PDF Binary Rules
+| النتيجة | التعامل |
+| :--- | :--- |
+| 400 / VALIDATION_ERROR | ApiError عربي مع FieldErrors للحقول |
+| 401 بأي body أو errorCode | مسح جلسة الدائرة؛ تحديث هوية الواجهة إلى مجهول؛ حارس المسار يعرض مدخل login |
+| 403 / AUTH_PASSWORD_CHANGE_REQUIRED | RequiresPasswordChange؛ FE-03 ينسّق التوجيه وتحديث auth/me |
+| 403 بقية الحالات | رسالة صلاحيات أو تعطيل حساب |
+| 404 | حالة مورد غير موجود؛ لا تحويلها إلى نجاح فارغ |
+| 409 | RowVersion / revision / السعر؛ تحديث الحالة وطلب تأكيد المستخدم مجددًا |
+| 423 / 429 | قفل مؤقت / حد طلبات؛ رسالة عربية |
+| 500 / 503 أو HTML استضافة | رسالة آمنة؛ لا عرض raw body أو stack trace |
+| timeout / network / cancellation / JSON غير مطابق | فئات منفصلة دون ادعاء اكتمال العملية |
 
-1. **Optimistic Concurrency (`RowVersion`):** Every update/cancel/approval/collection/setting/completion command carries the latest Base64 `RowVersion` returned from the most recent GET response.
-2. **Order Revision Guard (`OrderRevision` / `ExpectedOrderRevision`):** Approval (`OrderApprovalDecisionRequestDto`) and cash collection (`CollectOrderExcessRequestDto`) pass exact revision numbers so concurrent edits by an employee immediately trigger safe conflict detection (`409`).
-3. **Client-Side Financial Idempotency (`IdempotentOperationTracker`):**
-   - `BuildCollectRequest(...)` and `BuildReverseRequest(...)` cache a single `Guid OperationId` per logical `(orderId, expectedOrderRevision)` or `paymentId` inside the scoped Blazor circuit.
-   - If a network failure or timeout occurs and the administrator retries the exact same submission, the **same** `OperationId` is re-sent so the backend executes idempotently or returns `IsIdempotentRetry = true`.
-   - Upon completion (`CompleteCollect` / `CompleteReverse`), the key clears so any later distinct operation issues a brand-new `OperationId`.
-4. **Double-Click Submit Protection (`AsyncSubmitGuard`):** Components wrap async form/button actions with `AsyncSubmitGuard.TryExecuteAsync(...)` to disable re-entry while awaiting HTTP responses.
-5. **Corporate PDF Downloads (`BinaryFileResponse`):**
-   - `POST /api/v1/daily-sessions/{id}/export-pdf` and `GET /api/v1/daily-sessions/{id}/export-pdf/download` use `PostBinaryAsync` / `GetBinaryAsync`.
-   - `MosnadApiClient` sends `Accept: application/pdf, application/problem+json`, verifies non-empty `application/pdf` payload, sanitizes `Content-Disposition` filename via `Path.GetFileName`, and streams safely for browser download in FE-08.
+التفاصيل الفنية تبقى للتشخيص الآمن. لا يكتب العميل JWT أو كلمات المرور إلى السجلات. يحافظ الخطأ على traceId إن قدّمه API. تصنيف DomainRule يعتمد errorCode الفعلي؛ لا يُفترض أن جميع مخالفات العمل تستخدم 422، فكثير منها 409.
+
+## التزامن والمال والملفات
+
+عند إعادة التحصيل/العكس بعد timeout احتفظ بنفس OperationId **وبنفس كامل payload**. التتبع الحالي يحفظ المعرف ضمن الدائرة؛ على شريحة FE-08 تجميد payload ومنع تعديل الملاحظة/السبب أثناء حسم محاولة غير مؤكدة، وإعادة جلب السجل بعد فقدان الدائرة قبل بدء عملية جديدة.
+
+PDF الفعلي: `POST daily-sessions/{id}/export` مع ConcurrencyCommandDto، و`GET daily-sessions/{id}/export/pdf` للتنزيل التاريخي. يحفظ العميل البايتات على الخادم ويتحقق من content-type واسم الملف؛ جسر التنزيل إلى المتصفح ضمن FE-08 ولم يُنفّذ هنا.
+
+DeliveryFee null تعني «غير محددة بعد»، والشركة تتحملها خارج ميزانية الموظف. لا تُعاد الحسابات المالية الموثوقة داخل العميل.
+
+## التحقق الفعلي دون كتابة بيانات
+
+```powershell
+dotnet run --project MosnadFood.Web/MosnadFood.Web.csproj --no-build --no-launch-profile -- --verify-api --environment Production
+```
+
+يرسل الأمر GET للصحة عبر نفس DI وHttpClient والتسلسل ومعالجة الأخطاء، ثم يطبع نتيجة آمنة ويخرج بـ0 للصحة Healthy لكليهما، أو 1 للفشل. لا يشغّل Kestrel ولا Backend ولا seeders ولا scheduler. لا يثبت `health/ready` وجود الأدوار أو الإعدادات أو المسؤول. آخر نتيجة فعلية وتاريخها في [التقرير](FE-01ImplementationReport.ar.md).

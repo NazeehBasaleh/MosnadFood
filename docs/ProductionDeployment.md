@@ -53,15 +53,15 @@ DENY DELETE ON [dbo].[AspNetUsers] TO [mosnad_api_runtime];
 
 ---
 
-## 4. Migration, Bootstrap & Rollback Procedure
+## 4. Current db85388 Initialization (No Additional Migrations)
 
-1. **Before Starting Updated API:** Backup SQL Server database, then run approved migrations using the migrator principal:
-   ```powershell
-   dotnet ef database update --project MasnadFood.EF/MasnadFood.EF.csproj --startup-project MasnadFood.EF/MasnadFood.EF.csproj --connection "<MIGRATOR_CONN>"
-   ```
-2. **Database Seeding & Initial Admin Bootstrap:** Start API or run bootstrap CLI (`--confirm-database <ExactDbName>`) against the target DB once to seed roles/settings and create the initial Admin (`MustChangePassword = true`).
-   - Note: Remote check against `db85388` confirmed `3` applied migrations (`APPLIED=3`) and **`0` seeded roles/settings/users (`ROLES=0, SETTINGS=0, USERS=0`)** — initial seeding and admin bootstrap must run before live usage.
-3. **Rollback:** Restore pre-deployment database backup if a destructive migration rollback were ever introduced (`MasnadFood` current 3 migrations represent additive V1 baseline).
+For the FE-01 handover, db85388 already has the three approved migrations. **Do not run database update or apply additional migrations.** Rotate the historically exposed SQL credential, take a backup, and follow [DatabaseInitialization.md](DatabaseInitialization.md).
+
+Code inspection confirms API startup and the existing bootstrap-admin CLI do **not** invoke DatabaseSeeder automatically. Use the separate operator tool in read-only preflight mode first, then explicitly apply the existing roles/settings seeders during maintenance. Only then use the existing bootstrap-admin CLI with owner-supplied real details and a masked password prompt. The seed tool never creates users, runs the scheduler, or applies migrations.
+
+Latest handover state (not a new FE-01 remote DB reading): Roles=0, SystemSettings=0, Users=0, migrations=3. No remote initialization was executed in FE-01. Seeded SystemSettings remains incomplete until actual restaurant/opening/excess settings are supplied.
+
+Rollback is an operator decision using the approved backup; no automated delete or migration rollback is included.
 
 ---
 

@@ -28,13 +28,13 @@ public sealed class CircuitAuthSessionAccessor : IAuthSessionAccessor
     {
         lock (_syncRoot)
         {
-            if (_state.IsExpired(utcNow))
+            if (!_state.IsExpired(utcNow))
             {
-                return null;
+                return _state.AccessToken;
             }
-
-            return _state.AccessToken;
         }
+        Clear();
+        return null;
     }
 
     public void SetSession(LoginResponseDto loginResponse)

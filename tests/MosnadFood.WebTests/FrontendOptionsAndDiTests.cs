@@ -18,7 +18,7 @@ public sealed class FrontendOptionsAndDiTests
     {
         var services = CreateServices(new Dictionary<string, string?>
         {
-            ["ApiClient:BaseUrl"] = "https://api.example.com",
+            ["ApiClient:BaseUrl"] = "https://api.example.com/api/v1",
             ["ApiClient:TimeoutSeconds"] = "45",
             ["ApiClient:PdfTimeoutSeconds"] = "120"
         }, Environments.Production);
@@ -26,14 +26,14 @@ public sealed class FrontendOptionsAndDiTests
         using var provider = services.BuildServiceProvider();
         var options = provider.GetRequiredService<IOptions<ApiClientOptions>>().Value;
 
-        Assert.Equal("https://api.example.com/", options.GetNormalizedBaseUri().ToString());
+        Assert.Equal("https://api.example.com/api/v1/", options.GetNormalizedBaseUri().ToString());
         Assert.Equal(45, options.TimeoutSeconds);
         Assert.Equal(120, options.PdfTimeoutSeconds);
         Assert.False(options.IncludeDiagnosticDetailsInDevelopment);
     }
 
     [Fact]
-    public void AddFrontendApiIntegration_FallsBackToLegacyApiBaseUrlKey()
+    public void AddFrontendApiIntegration_RejectsLegacyOnlyConfiguration()
     {
         var services = CreateServices(new Dictionary<string, string?>
         {
@@ -41,9 +41,8 @@ public sealed class FrontendOptionsAndDiTests
         }, Environments.Development);
 
         using var provider = services.BuildServiceProvider();
-        var options = provider.GetRequiredService<IOptions<ApiClientOptions>>().Value;
 
-        Assert.Equal("https://mosnadfoodapi.runasp.net/", options.GetNormalizedBaseUri().ToString());
+        Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<ApiClientOptions>>().Value);
     }
 
     [Theory]
@@ -51,7 +50,7 @@ public sealed class FrontendOptionsAndDiTests
     [InlineData("not-a-url")]
     [InlineData("ftp://api.example.com")]
     [InlineData("https://user:pass@api.example.com")]
-    [InlineData("https://api.example.com?foo=bar")]
+    [InlineData("https://api.example.com/api/v1?foo=bar")]
     public void AddFrontendApiIntegration_RejectsInvalidBaseUrlOnValidation(string invalidBaseUrl)
     {
         var services = CreateServices(new Dictionary<string, string?>
@@ -70,7 +69,7 @@ public sealed class FrontendOptionsAndDiTests
     {
         var services = CreateServices(new Dictionary<string, string?>
         {
-            ["ApiClient:BaseUrl"] = "https://api.example.com"
+            ["ApiClient:BaseUrl"] = "https://api.example.com/api/v1"
         }, Environments.Development);
 
         using var provider = services.BuildServiceProvider();
@@ -100,6 +99,24 @@ public sealed class FrontendOptionsAndDiTests
         Assert.True(sessionA.Current.IsAuthenticated);
         Assert.False(sessionB.Current.IsAuthenticated);
         Assert.Null(sessionB.GetValidAccessToken(DateTimeOffset.UtcNow));
+    }
+
+
+    [Theory]
+    [InlineData("http://api.example.com/api/v1/", "Production", false)]
+    [InlineData("http://api.example.com/api/v1/", "Development", false)]
+    [InlineData("http://localhost:5000/api/v1/", "Development", true)]
+    [InlineData("http://localhost:5000/api/v1/", "Production", false)]
+    [InlineData("https://mosnadfoodapi.runasp.net/api/v1/", "Production", true)]
+    [InlineData("https://mosnadfoodapi.runasp.net/", "Production", false)]
+    public void TransportAndVersionPath_AreValidated(string url, string environment, bool valid)
+    {
+        var services = CreateServices(new Dictionary<string, string?> { ["ApiClient:BaseUrl"] = url }, environment);
+        using var provider = services.BuildServiceProvider();
+        if (valid)
+            Assert.NotNull(provider.GetRequiredService<IOptions<ApiClientOptions>>().Value);
+        else
+            Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<ApiClientOptions>>().Value);
     }
 
     private static ServiceCollection CreateServices(

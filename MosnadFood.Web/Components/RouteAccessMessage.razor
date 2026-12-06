@@ -1,0 +1,20 @@
+@using System.Security.Claims
+<h1>الوصول إلى البوابة</h1>
+@if (User.Identity?.IsAuthenticated != true)
+{
+    <p role="alert">يلزم تسجيل الدخول للمتابعة.</p>
+    <a class="mf-link" href="auth/login">تسجيل الدخول</a>
+}
+else if (User.HasClaim(PortalPolicies.PasswordChangeClaim, "true"))
+{
+    <p role="alert">يجب تغيير كلمة المرور المؤقتة قبل المتابعة.</p>
+    <a class="mf-link" href="auth/change-password">تغيير كلمة المرور</a>
+}
+else
+{
+    <p role="alert">ليست لديك صلاحية الوصول إلى هذه البوابة.</p>
+    <a class="mf-link" href="/">العودة للرئيسية</a>
+}
+@code {
+    [Parameter, EditorRequired] public ClaimsPrincipal User { get; set; } = new();
+}

@@ -25,18 +25,7 @@ public static class ServiceCollectionExtensions
             .Bind(configuration.GetSection(ApiClientOptions.SectionName))
             .PostConfigure(options =>
             {
-                if (string.IsNullOrWhiteSpace(options.BaseUrl))
-                {
-                    var legacyBaseUrl = configuration[ApiClientOptions.LegacyBaseUrlKey];
-                    if (!string.IsNullOrWhiteSpace(legacyBaseUrl))
-                    {
-                        options.BaseUrl = legacyBaseUrl.Trim();
-                    }
-                }
-                else
-                {
-                    options.BaseUrl = options.BaseUrl.Trim();
-                }
+                options.BaseUrl = options.BaseUrl.Trim();
 
                 if (!environment.IsDevelopment())
                 {
@@ -44,6 +33,10 @@ public static class ServiceCollectionExtensions
                 }
             })
             .ValidateDataAnnotations()
+            .Validate(options => Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttps ||
+                 (environment.IsDevelopment() && uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)),
+                "API transport requires HTTPS; HTTP is allowed only for loopback in Development.")
             .ValidateOnStart();
 
         services.AddScoped<IAuthSessionAccessor, CircuitAuthSessionAccessor>();
@@ -60,6 +53,8 @@ public static class ServiceCollectionExtensions
                 client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
                 client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/problem+json"));
             })
+            .RemoveAllLoggers()
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
             .AddHttpMessageHandler<BearerTokenHandler>();
 
         services.AddScoped<IApiClient, MosnadApiClient>();

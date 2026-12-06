@@ -1,23 +1,12 @@
-﻿@inherits LayoutComponentBase
-
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
-
-    <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
-        </div>
-
-        <article class="content px-4">
-            @Body
-        </article>
-    </main>
-</div>
-
+@inherits LayoutComponentBase
+@inject NavigationManager Navigation
+<header class="container py-4"><a class="mf-link" href="/">مسند فود</a></header>
+<main class="container py-4">
+    <ErrorBoundary @key="Navigation.Uri">
+        <ChildContent>@Body</ChildContent>
+        <ErrorContent><p role="alert">تعذّر عرض الصفحة. يرجى إعادة تحميلها والمحاولة مجددًا.</p></ErrorContent>
+    </ErrorBoundary>
+</main>
 <div id="blazor-error-ui" data-nosnippet>
-    An unhandled error has occurred.
-    <a href="." class="reload">Reload</a>
-    <span class="dismiss">🗙</span>
+    تعذّر إكمال العملية. <a href="." class="reload">إعادة التحميل</a>
 </div>

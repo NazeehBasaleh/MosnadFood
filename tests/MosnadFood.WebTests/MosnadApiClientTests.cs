@@ -36,7 +36,7 @@ public sealed class MosnadApiClientTests
                 "Service unavailable",
                 503,
                 "Transient failure",
-                "/api/v1/orders/my/today/submit",
+                "/api/v1/orders/my-today/submit",
                 ApiErrorCodeCatalog.ServiceUnavailable,
                 "trace-abc");
 
@@ -56,7 +56,7 @@ public sealed class MosnadApiClientTests
         var payload = new SubmitMyTodayOrderRequestDto("AAAAAAAAF9E=");
 
         var result = await client.PostAsync<SubmitMyTodayOrderRequestDto, OrderDetailDto>(
-            "api/v1/orders/my/today/submit",
+            "orders/my-today/submit",
             payload,
             requiresAuthentication: true);
 
@@ -78,7 +78,7 @@ public sealed class MosnadApiClientTests
                 "Token expired",
                 401,
                 "Expired",
-                "/api/v1/orders/my/today",
+                "/api/v1/orders/my-today",
                 ApiErrorCodeCatalog.AuthTokenExpired,
                 "trace-401");
 
@@ -95,7 +95,7 @@ public sealed class MosnadApiClientTests
         session.SetSession(CreateLoginResponse("soon-rejected-token"));
 
         var client = CreateClient(handler, session);
-        var result = await client.GetAsync<OrderDetailDto>("api/v1/orders/my/today");
+        var result = await client.GetAsync<OrderDetailDto>("orders/my-today");
 
         Assert.True(result.IsFailure);
         Assert.Equal(ApiErrorCodeCatalog.AuthTokenExpired, result.Error!.ErrorCode);
@@ -125,7 +125,7 @@ public sealed class MosnadApiClientTests
         var client = CreateClient(handler, session);
 
         var result = await client.PostBinaryAsync<object>(
-            "api/v1/daily-sessions/10/export-pdf",
+            "daily-sessions/10/export",
             defaultFileName: "fallback.pdf");
 
         Assert.True(result.IsSuccess);
@@ -187,10 +187,10 @@ public sealed class MosnadApiClientTests
             .AddEnum<OrderStatus>("status", OrderStatus.Confirmed)
             .Add("page", 1)
             .Add("search", "   ")
-            .BuildUrl("api/v1/orders");
+            .BuildUrl("orders");
 
         Assert.Equal(
-            "api/v1/orders?fromDate=2026-12-06&fromUtc=2026-12-06T04%3A30%3A00.0000000%2B00%3A00&status=Confirmed&page=1",
+            "orders?fromDate=2026-12-06&fromUtc=2026-12-06T04%3A30%3A00.0000000%2B00%3A00&status=Confirmed&page=1",
             url);
     }
 
@@ -203,7 +203,7 @@ public sealed class MosnadApiClientTests
         var networkClient = CreateClient(
             new StubHttpMessageHandler((_, _) => throw new HttpRequestException("Socket closed")),
             session);
-        var networkResult = await networkClient.GetAsync<HealthStatusDto>("api/v1/health/live", requiresAuthentication: false);
+        var networkResult = await networkClient.GetAsync<HealthStatusDto>("health/live", requiresAuthentication: false);
         Assert.True(networkResult.IsFailure);
         Assert.Equal(ApiErrorCategory.NetworkFailure, networkResult.Error!.Category);
         Assert.Equal(ApiErrorCodeCatalog.ClientNetworkError, networkResult.Error.ErrorCode);
@@ -213,14 +213,14 @@ public sealed class MosnadApiClientTests
         var cancelledClient = CreateClient(
             new StubHttpMessageHandler((_, ct) => Task.FromCanceled<HttpResponseMessage>(ct)),
             session);
-        var cancelledResult = await cancelledClient.GetAsync<HealthStatusDto>("api/v1/health/live", requiresAuthentication: false, userCts.Token);
+        var cancelledResult = await cancelledClient.GetAsync<HealthStatusDto>("health/live", requiresAuthentication: false, userCts.Token);
         Assert.True(cancelledResult.IsFailure);
         Assert.Equal(ApiErrorCategory.Cancelled, cancelledResult.Error!.Category);
 
         var timeoutClient = CreateClient(
             new StubHttpMessageHandler((_, _) => Task.FromException<HttpResponseMessage>(new TaskCanceledException("Simulated timeout"))),
             session);
-        var timeoutResult = await timeoutClient.GetAsync<HealthStatusDto>("api/v1/health/live", requiresAuthentication: false);
+        var timeoutResult = await timeoutClient.GetAsync<HealthStatusDto>("health/live", requiresAuthentication: false);
         Assert.True(timeoutResult.IsFailure);
         Assert.Equal(ApiErrorCategory.Timeout, timeoutResult.Error!.Category);
 
@@ -230,7 +230,7 @@ public sealed class MosnadApiClientTests
                 Content = new StringContent("{ invalid-json", Encoding.UTF8, "application/json")
             })),
             session);
-        var badJsonResult = await badJsonClient.GetAsync<HealthStatusDto>("api/v1/health/live", requiresAuthentication: false);
+        var badJsonResult = await badJsonClient.GetAsync<HealthStatusDto>("health/live", requiresAuthentication: false);
         Assert.True(badJsonResult.IsFailure);
         Assert.Equal(ApiErrorCategory.InvalidPayload, badJsonResult.Error!.Category);
     }
@@ -273,10 +273,85 @@ public sealed class MosnadApiClientTests
         session.SetSession(CreateLoginResponse("valid-jwt-token"));
         var client = CreateClient(handler, session);
 
-        var result = await client.GetAsync<CurrentDailySessionDto>("api/v1/daily-sessions/current");
+        var result = await client.GetAsync<CurrentDailySessionDto>("daily-sessions/current");
 
         Assert.True(result.IsSuccess);
         Assert.Equal(dto, result.Value);
+    }
+
+
+    [Theory]
+    [InlineData("https://attacker.example/steal")]
+    [InlineData("//attacker.example/steal")]
+    [InlineData("/health/live")]
+    [InlineData("../health/live")]
+    [InlineData("orders/../../auth")]
+    [InlineData("orders/%2e%2e/auth")]
+    [InlineData("orders\\auth")]
+    [InlineData("api/v1/health/live")]
+    [InlineData("health/live#fragment")]
+    public async Task Client_RejectsPathsThatCouldLeakTokenOrEscapeApiBase(string path)
+    {
+        var attempts = 0;
+        var handler = new StubHttpMessageHandler((_, _) =>
+        {
+            attempts++;
+            throw new InvalidOperationException("Must never send.");
+        });
+        var session = new CircuitAuthSessionAccessor();
+        session.SetSession(CreateLoginResponse("server-only-secret"));
+        await Assert.ThrowsAsync<ArgumentException>(() => CreateClient(handler, session).GetAsync<HealthStatusDto>(path));
+        Assert.Equal(0, attempts);
+    }
+
+    [Fact]
+    public async Task HealthClient_UsesConfiguredVersionPrefixExactlyOnceAndNoBearer()
+    {
+        var urls = new List<string>();
+        var handler = new StubHttpMessageHandler((request, _) =>
+        {
+            urls.Add(request.RequestUri!.AbsoluteUri);
+            Assert.Null(request.Headers.Authorization);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"status\":\"Healthy\"}", Encoding.UTF8, "application/json")
+            });
+        });
+        var session = new CircuitAuthSessionAccessor();
+        session.SetSession(CreateLoginResponse("must-not-be-sent"));
+        var health = new HealthApiClient(CreateClient(handler, session));
+        Assert.True((await health.GetLivenessAsync()).IsSuccess);
+        Assert.True((await health.GetReadinessAsync()).IsSuccess);
+        Assert.Equal(["https://api.example.test/api/v1/health/live", "https://api.example.test/api/v1/health/ready"], urls);
+    }
+
+    [Theory]
+    [InlineData("{\"errorCode\":\"NEW_UNAUTHORIZED_CODE\"}")]
+    [InlineData("<html>Hosting error</html>")]
+    public async Task AllUnauthorizedResponses_ClearSession(string responseBody)
+    {
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized)
+        {
+            Content = new StringContent(responseBody)
+        }));
+        var session = new CircuitAuthSessionAccessor();
+        session.SetSession(CreateLoginResponse("expired-or-revoked"));
+        var result = await CreateClient(handler, session).GetAsync<HealthStatusDto>("auth/me");
+        Assert.True(result.IsFailure);
+        Assert.Null(session.Current.AccessToken);
+    }
+
+    [Theory]
+    [InlineData("2")]
+    [InlineData("\"FutureUnknownStatus\"")]
+    public async Task SharedSerializer_RejectsNumericOrUnknownEnumPayload(string value)
+    {
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(value, Encoding.UTF8, "application/json")
+        }));
+        var result = await CreateClient(handler, new CircuitAuthSessionAccessor()).GetAsync<OrderStatus>("orders", false);
+        Assert.Equal(ApiErrorCategory.InvalidPayload, result.Error!.Category);
     }
 
     private static MosnadApiClient CreateClient(
@@ -286,7 +361,7 @@ public sealed class MosnadApiClientTests
         var bearerHandler = new BearerTokenHandler { InnerHandler = innerHandler };
         var httpClient = new HttpClient(bearerHandler)
         {
-            BaseAddress = new Uri("https://api.example.test/")
+            BaseAddress = new Uri("https://api.example.test/api/v1/")
         };
 
         return new MosnadApiClient(
@@ -295,7 +370,7 @@ public sealed class MosnadApiClientTests
             TimeProvider.System,
             Options.Create(new ApiClientOptions
             {
-                BaseUrl = "https://api.example.test",
+                BaseUrl = "https://api.example.test/api/v1/",
                 TimeoutSeconds = 30,
                 PdfTimeoutSeconds = 90
             }),

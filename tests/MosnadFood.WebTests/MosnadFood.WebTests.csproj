@@ -21,9 +21,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\MasnadFood.Core\MasnadFood.Core.csproj" />
     <ProjectReference Include="..\..\MosnadFood.Web\MosnadFood.Web.csproj" />
-    <ProjectReference Include="..\..\MasnadFood.Api\MasnadFood.Api.csproj">
-      <Aliases>ApiApp</Aliases>
-    </ProjectReference>
   </ItemGroup>
 
   <ItemGroup>
