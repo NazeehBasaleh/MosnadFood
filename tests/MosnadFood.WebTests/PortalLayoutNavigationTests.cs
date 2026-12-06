@@ -59,12 +59,15 @@ public sealed class PortalLayoutNavigationTests : IClassFixture<WebApplicationFa
 
         Assert.Contains("mf-admin-shell", adminHtml, StringComparison.Ordinal);
         Assert.Contains("mf-sidebar", adminHtml, StringComparison.Ordinal);
+        Assert.Contains("/image/logo.png", adminHtml, StringComparison.Ordinal);
+        Assert.Contains("mf-admin-content__breadcrumb", adminHtml, StringComparison.Ordinal);
         Assert.Contains("mf-breadcrumb", adminHtml, StringComparison.Ordinal);
         Assert.Contains("لوحة التحكم", adminHtml, StringComparison.Ordinal);
         Assert.Contains("طلبات الاعتماد", adminHtml, StringComparison.Ordinal);
         Assert.Contains("التقارير المالية", adminHtml, StringComparison.Ordinal);
         Assert.Contains("سجل التدقيق", adminHtml, StringComparison.Ordinal);
         Assert.Contains("طلبي الشخصي", adminHtml, StringComparison.Ordinal);
+        Assert.DoesNotContain("الانتقال إلى طلبي الشخصي", adminHtml, StringComparison.Ordinal);
         Assert.DoesNotContain("قريباً", adminHtml, StringComparison.Ordinal);
 
         // Admin retains access to Employee portal with switch link back to Admin

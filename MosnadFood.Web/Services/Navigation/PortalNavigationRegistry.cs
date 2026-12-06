@@ -39,11 +39,11 @@ public static class PortalNavigationRegistry
         new("التشغيل اليومي",
         [
             new("admin-dashboard", "لوحة التحكم", "/admin/dashboard", PortalIcon.Dashboard, true, ["/admin", "/admin/dashboard"]),
-            new("admin-sessions", "الطلبات اليومية والجلسات", "/admin/sessions", PortalIcon.Sessions, true, ["/admin/sessions", "/admin/orders"]),
+            new("admin-sessions", "الجلسات والطلبات", "/admin/sessions", PortalIcon.Sessions, true, ["/admin/sessions", "/admin/orders"]),
             new("admin-approvals", "طلبات الاعتماد", "/admin/approvals", PortalIcon.Approvals, true, ["/admin/approvals"]),
             new("admin-collections", "التحصيل النقدي", "/admin/collections", PortalIcon.Collections, true, ["/admin/collections"])
         ]),
-        new("إدارة المحتوى والمستخدمين",
+        new("المحتوى والموظفون",
         [
             new("admin-menu", "قائمة الطعام", "/admin/menu", PortalIcon.Menu, true, ["/admin/menu"]),
             new("admin-employees", "الموظفون", "/admin/employees", PortalIcon.Employees, true, ["/admin/employees"])
@@ -51,7 +51,7 @@ public static class PortalNavigationRegistry
         new("التقارير والنظام",
         [
             new("admin-reports", "التقارير المالية", "/admin/reports", PortalIcon.Reports, true, ["/admin/reports"]),
-            new("admin-settings", "إعدادات النظام", "/admin/settings", PortalIcon.Settings, true, ["/admin/settings"]),
+            new("admin-settings", "الإعدادات", "/admin/settings", PortalIcon.Settings, true, ["/admin/settings"]),
             new("admin-audit", "سجل التدقيق", "/admin/audit-logs", PortalIcon.AuditLogs, true, ["/admin/audit-logs"])
         ])
     ];

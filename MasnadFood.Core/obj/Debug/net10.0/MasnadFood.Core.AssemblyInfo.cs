@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("MasnadFood.Core")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+9fff5de38961883c419b61dae1252f3473740972")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+91f611f9a40e0983afb2e69fe4773f5ec385ea57")]
 [assembly: System.Reflection.AssemblyProductAttribute("MasnadFood.Core")]
 [assembly: System.Reflection.AssemblyTitleAttribute("MasnadFood.Core")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

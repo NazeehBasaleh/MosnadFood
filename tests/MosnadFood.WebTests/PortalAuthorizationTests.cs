@@ -4,6 +4,7 @@ using MasnadFood.Core.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using MosnadFood.Web.Components.Pages.Administration;
 using MosnadFood.Web.Components.Pages.Employee;
@@ -51,6 +52,35 @@ public sealed class PortalAuthorizationTests
         Assert.False((await provider.GetAuthenticationStateAsync()).User.Identity!.IsAuthenticated);
         Assert.Null(session.Current.AccessToken);
         Assert.True(notifications >= 2);
+    }
+
+    [Fact]
+    public async Task Provider_HydratesCircuitSessionFromServerTicketOnceAndDoesNotResurrectAfterClear()
+    {
+        var time = new ControlledTimeProvider();
+        var session = new CircuitAuthSessionAccessor();
+        var ticketStore = new InMemoryServerAuthTicketStore(time);
+        var user = new CurrentUserDto(Guid.NewGuid(), "admin", "مدير النظام", "", null, Gender.Male, ["Admin"], true, false);
+        var ticketKey = ticketStore.PreRegisterSession(new AuthSessionState(user, "fresh-jwt-token", time.GetUtcNow().AddMinutes(30)));
+
+        var httpContext = new DefaultHttpContext
+        {
+            User = ticketStore.CreatePrincipal(user, ticketKey, "Cookies")
+        };
+        var httpContextAccessor = new HttpContextAccessor { HttpContext = httpContext };
+
+        using var provider = new CircuitAuthenticationStateProvider(session, time, ticketStore, httpContextAccessor);
+
+        // Initial auth check immediately hydrates the circuit JWT before page OnInitializedAsync() fires.
+        var authState = await provider.GetAuthenticationStateAsync();
+        Assert.True(authState.User.Identity!.IsAuthenticated);
+        Assert.Equal("fresh-jwt-token", session.GetValidAccessToken(time.GetUtcNow()));
+
+        // Explicitly clearing the circuit session (e.g., on API 401) does not resurrect from ticketStore.
+        session.Clear();
+        var clearedState = await provider.GetAuthenticationStateAsync();
+        Assert.False(clearedState.User.Identity!.IsAuthenticated);
+        Assert.Null(session.GetValidAccessToken(time.GetUtcNow()));
     }
 
     [Theory]

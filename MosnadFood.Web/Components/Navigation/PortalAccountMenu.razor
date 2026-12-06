@@ -7,15 +7,14 @@
 <AuthorizeView>
     <Authorized>
         <div class="mf-account-menu">
-            <Button Variant="ButtonVariant.Outline"
+            <Button Variant="ButtonVariant.Ghost"
                     Size="ComponentSize.Sm"
                     aria-expanded="@(_menuOpen ? "true" : "false")"
                     aria-haspopup="menu"
                     OnClick="ToggleMenu">
+                <IconsaxIcon Name="IconsaxIconName.User" />
                 <span class="text-truncate" style="max-width: 140px;">@(context.User.Identity?.Name ?? "الحساب")</span>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                    <polyline points="6 9 12 15 18 9" />
-                </svg>
+                <IconsaxIcon Name="IconsaxIconName.ArrowDown2" />
             </Button>
 
             @if (_menuOpen)
@@ -35,26 +34,14 @@
 
                     <Separator />
 
-                    @if (context.User.IsInRole(RoleNames.Admin))
+                    @if (context.User.IsInRole(RoleNames.Admin) && !IsAdminPortal)
                     {
-                        @if (IsAdminPortal)
-                        {
-                            <Button Variant="ButtonVariant.Soft"
-                                    Size="ComponentSize.Sm"
-                                    Block="true"
-                                    OnClick="@(() => NavigateAndClose("/employee/today"))">
-                                الانتقال إلى طلبي الشخصي
-                            </Button>
-                        }
-                        else
-                        {
-                            <Button Variant="ButtonVariant.Soft"
-                                    Size="ComponentSize.Sm"
-                                    Block="true"
-                                    OnClick="@(() => NavigateAndClose("/admin/dashboard"))">
-                                الانتقال إلى بوابة الإدارة
-                            </Button>
-                        }
+                        <Button Variant="ButtonVariant.Soft"
+                                Size="ComponentSize.Sm"
+                                Block="true"
+                                OnClick="@(() => NavigateAndClose("/admin/dashboard"))">
+                            الانتقال إلى بوابة الإدارة
+                        </Button>
                     }
 
                     @if (!context.User.HasClaim(PortalPolicies.PasswordChangeClaim, "true"))
