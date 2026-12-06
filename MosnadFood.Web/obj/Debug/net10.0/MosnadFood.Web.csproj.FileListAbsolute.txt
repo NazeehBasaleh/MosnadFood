@@ -96,3 +96,4 @@ C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\com
 C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\compressed\x1wukmlozr-{0}-wlppvqz8qv-wlppvqz8qv.gz
 C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\compressed\hvm560sz9c-{0}-99a7vzjige-99a7vzjige.gz
 C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\compressed\hykhnb203t-{0}-k06vcsvk56-k06vcsvk56.gz
+C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\staticwebassets.upToDateCheck.txt

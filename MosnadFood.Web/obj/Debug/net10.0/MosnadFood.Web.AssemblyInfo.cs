@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("MosnadFood.Web")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+9fff5de38961883c419b61dae1252f3473740972")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+cfda2fb6e6d5f449973f3663f8b66c07c855c179")]
 [assembly: System.Reflection.AssemblyProductAttribute("MosnadFood.Web")]
 [assembly: System.Reflection.AssemblyTitleAttribute("MosnadFood.Web")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
