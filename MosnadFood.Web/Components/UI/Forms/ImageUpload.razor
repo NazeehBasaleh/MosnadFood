@@ -1,0 +1,383 @@
+@namespace MosnadFood.Web.Components.UI.Forms
+@using System.Globalization
+@using MasnadFood.Core.Constants
+@using MosnadFood.Web.Components.UI.Actions
+@using MosnadFood.Web.Components.UI.Core
+@using MosnadFood.Web.Components.UI.DataDisplay
+@using MosnadFood.Web.Components.UI.Feedback
+@using MosnadFood.Web.Services.Admin
+@inject IJSRuntime JsRuntime
+
+<div class="mf-image-upload">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <span class="mf-label">@Label</span>
+        <span class="mf-hint mb-0">JPEG / PNG / WebP · بحد أقصى 5 ميجابايت · قص تلقائي 900×600</span>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_localError))
+    {
+        <Alert Variant="AlertVariant.Danger"
+               Title="تعذّر تجهيز الصورة"
+               Description="@_localError" />
+    }
+
+    <div class="mf-image-upload__viewport">
+        @if (!string.IsNullOrWhiteSpace(_previewDataUrl))
+        {
+            <img src="@_previewDataUrl"
+                 alt="معاينة الصورة المقصوصة"
+                 class="mf-image-upload__preview"
+                 style="@PreviewTransformStyle" />
+        }
+        else
+        {
+            <MenuImage ImageUrl="@CurrentImageUrl" Alt="الصورة الحالية" />
+        }
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_previewDataUrl))
+    {
+        <div class="row g-2">
+            <div class="col-12 col-sm-4">
+                <label class="mf-body-sm d-flex justify-content-between" for="@($"{_id}-zoom")">
+                    <span>التكبير</span>
+                    <span dir="ltr">@($"{_zoomPercent}%")</span>
+                </label>
+                <input id="@($"{_id}-zoom")"
+                       type="range"
+                       class="form-range"
+                       min="100"
+                       max="250"
+                       step="5"
+                       value="@_zoomPercent"
+                       disabled="@(Disabled || IsBusy)"
+                       @oninput="OnZoomChanged" />
+            </div>
+
+            <div class="col-6 col-sm-4">
+                <label class="mf-body-sm d-flex justify-content-between" for="@($"{_id}-ox")">
+                    <span>إزاحة أفقية</span>
+                    <span dir="ltr">@($"{_offsetX}%")</span>
+                </label>
+                <input id="@($"{_id}-ox")"
+                       type="range"
+                       class="form-range"
+                       min="0"
+                       max="100"
+                       step="1"
+                       value="@_offsetX"
+                       disabled="@(Disabled || IsBusy)"
+                       @oninput="OnOffsetXChanged" />
+            </div>
+
+            <div class="col-6 col-sm-4">
+                <label class="mf-body-sm d-flex justify-content-between" for="@($"{_id}-oy")">
+                    <span>إزاحة عمودية</span>
+                    <span dir="ltr">@($"{_offsetY}%")</span>
+                </label>
+                <input id="@($"{_id}-oy")"
+                       type="range"
+                       class="form-range"
+                       min="0"
+                       max="100"
+                       step="1"
+                       value="@_offsetY"
+                       disabled="@(Disabled || IsBusy)"
+                       @oninput="OnOffsetYChanged" />
+            </div>
+        </div>
+    }
+
+    @if (EffectiveProgress > 0 && IsBusy)
+    {
+        <div class="d-flex flex-column gap-1" aria-live="polite">
+            <div class="d-flex justify-content-between mf-body-sm">
+                <span>جارٍ تجهيز ورفع الصورة...</span>
+                <span dir="ltr">@($"{EffectiveProgress}%")</span>
+            </div>
+            <div class="mf-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@EffectiveProgress">
+                <div class="mf-progress__bar" style="@($"width: {EffectiveProgress}%")"></div>
+            </div>
+        </div>
+    }
+
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <label class="mf-btn mf-btn--outline mf-btn--sm mf-image-upload__file-label @(Disabled || IsBusy ? "is-disabled" : null)">
+            <span>@(HasAnyPreviewOrSavedImage ? "استبدال الصورة" : "اختيار صورة")</span>
+            <InputFile accept="@ImageUploadDefaults.AcceptHtmlAttribute"
+                       disabled="@(Disabled || IsBusy)"
+                       OnChange="HandleFileSelectedAsync" />
+        </label>
+
+        @if (ImmediateUpload && _stagedBytes is not null)
+        {
+            <Button Variant="ButtonVariant.Primary"
+                    Size="ComponentSize.Sm"
+                    Disabled="@(Disabled || IsBusy)"
+                    OnClick="TriggerImmediateUploadAsync">
+                رفع وحفظ الصورة
+            </Button>
+
+            <Button Variant="ButtonVariant.Ghost"
+                    Size="ComponentSize.Sm"
+                    Disabled="@(Disabled || IsBusy)"
+                    OnClick="ClearPendingSelectionAsync">
+                تراجع
+            </Button>
+        }
+        else if (!ImmediateUpload && _stagedBytes is not null)
+        {
+            <Button Variant="ButtonVariant.Danger"
+                    Size="ComponentSize.Sm"
+                    Disabled="@(Disabled || IsBusy)"
+                    OnClick="ClearPendingSelectionAsync">
+                إزالة الصورة المختارة
+            </Button>
+        }
+        else if (ImmediateUpload && !string.IsNullOrWhiteSpace(CurrentImageUrl))
+        {
+            <Button Variant="ButtonVariant.Danger"
+                    Size="ComponentSize.Sm"
+                    Disabled="@(Disabled || IsBusy)"
+                    OnClick="TriggerRemoveAsync">
+                إزالة الصورة
+            </Button>
+        }
+    </div>
+</div>
+
+@code {
+    private readonly string _id = $"img-{Guid.NewGuid():N}"[..10];
+
+    [Parameter] public string Label { get; set; } = "صورة العرض (نسبة 3:2)";
+    [Parameter] public string? CurrentImageUrl { get; set; }
+    [Parameter] public bool ImmediateUpload { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool IsUploading { get; set; }
+    [Parameter] public int UploadProgress { get; set; }
+    [Parameter] public MenuImageUploadPayload? PendingImage { get; set; }
+    [Parameter] public EventCallback<MenuImageUploadPayload?> PendingImageChanged { get; set; }
+    [Parameter] public EventCallback<MenuImageUploadPayload> OnUpload { get; set; }
+    [Parameter] public EventCallback OnRemove { get; set; }
+
+    private string? _lastCurrentUrl;
+    private string? _localError;
+    private string? _previewDataUrl;
+    private byte[]? _stagedBytes;
+    private string? _stagedFileName;
+    private string? _stagedContentType;
+    private int _sourceWidth = ImageUploadDefaults.TargetWidth;
+    private int _sourceHeight = ImageUploadDefaults.TargetHeight;
+    private int _zoomPercent = 100;
+    private int _offsetX = 50;
+    private int _offsetY = 50;
+    private bool _readingFile;
+    private int _readProgress;
+
+    private bool IsBusy => IsUploading || _readingFile;
+    private int EffectiveProgress => _readingFile ? _readProgress : UploadProgress;
+    private bool HasAnyPreviewOrSavedImage => !string.IsNullOrWhiteSpace(_previewDataUrl) || !string.IsNullOrWhiteSpace(CurrentImageUrl);
+
+    private string PreviewTransformStyle
+    {
+        get
+        {
+            var scale = (_zoomPercent / 100.0).ToString("0.##", CultureInfo.InvariantCulture);
+            return $"object-position: {_offsetX}% {_offsetY}%; transform: scale({scale}); transform-origin: {_offsetX}% {_offsetY}%;";
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (!string.Equals(_lastCurrentUrl, CurrentImageUrl, StringComparison.Ordinal))
+        {
+            _lastCurrentUrl = CurrentImageUrl;
+            _previewDataUrl = null;
+            _stagedBytes = null;
+            _localError = null;
+        }
+    }
+
+    private async Task HandleFileSelectedAsync(InputFileChangeEventArgs args)
+    {
+        _localError = null;
+        var file = args.File;
+        if (file is null)
+        {
+            return;
+        }
+
+        if (!ImageUploadDefaults.AllowedContentTypes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase))
+        {
+            _localError = "صيغة الملف غير مدعومة. يرجى اختيار صورة بصيغة JPEG أو PNG أو WebP.";
+            return;
+        }
+
+        if (file.Size <= 0 || file.Size > ImageUploadDefaults.MaxFileSizeBytes)
+        {
+            _localError = "حجم الصورة يتجاوز الحد الأقصى المسموح به (5 ميجابايت).";
+            return;
+        }
+
+        _readingFile = true;
+        _readProgress = 5;
+        StateHasChanged();
+
+        try
+        {
+            await using var stream = file.OpenReadStream(ImageUploadDefaults.MaxFileSizeBytes);
+            using var ms = new MemoryStream((int)Math.Min(file.Size, ImageUploadDefaults.MaxFileSizeBytes));
+            var buffer = new byte[65536];
+            long totalRead = 0;
+
+            while (true)
+            {
+                var read = await stream.ReadAsync(buffer);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                ms.Write(buffer, 0, read);
+                totalRead += read;
+                var nextPct = (int)Math.Clamp(totalRead * 100 / Math.Max(1, file.Size), 5, 95);
+                if (nextPct - _readProgress >= 10)
+                {
+                    _readProgress = nextPct;
+                    StateHasChanged();
+                }
+            }
+
+            _stagedBytes = ms.ToArray();
+            _stagedFileName = file.Name;
+            _stagedContentType = file.ContentType;
+            _previewDataUrl = $"data:{file.ContentType};base64,{Convert.ToBase64String(_stagedBytes)}";
+            _zoomPercent = 100;
+            _offsetX = 50;
+            _offsetY = 50;
+            _readProgress = 100;
+
+            await MeasureImageAsync(_previewDataUrl);
+            await EmitPendingPayloadAsync();
+        }
+        catch (Exception)
+        {
+            _localError = "تعذّرت قراءة ملف الصورة المختار. يرجى اختيار صورة أخرى.";
+            _stagedBytes = null;
+            _previewDataUrl = null;
+        }
+        finally
+        {
+            _readingFile = false;
+        }
+    }
+
+    private async Task MeasureImageAsync(string dataUrl)
+    {
+        try
+        {
+            var dims = await JsRuntime.InvokeAsync<ImageDimensions>("mosnadImages.measureDataUrl", dataUrl);
+            if (dims.Width > 0 && dims.Height > 0)
+            {
+                _sourceWidth = dims.Width;
+                _sourceHeight = dims.Height;
+                return;
+            }
+        }
+        catch (JSException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+
+        _sourceWidth = ImageUploadDefaults.TargetWidth;
+        _sourceHeight = ImageUploadDefaults.TargetHeight;
+    }
+
+    private Task OnZoomChanged(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var val))
+        {
+            _zoomPercent = Math.Clamp(val, 100, 250);
+            return EmitPendingPayloadAsync();
+        }
+        return Task.CompletedTask;
+    }
+
+    private Task OnOffsetXChanged(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var val))
+        {
+            _offsetX = Math.Clamp(val, 0, 100);
+            return EmitPendingPayloadAsync();
+        }
+        return Task.CompletedTask;
+    }
+
+    private Task OnOffsetYChanged(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var val))
+        {
+            _offsetY = Math.Clamp(val, 0, 100);
+            return EmitPendingPayloadAsync();
+        }
+        return Task.CompletedTask;
+    }
+
+    private MenuImageUploadPayload? BuildPayload()
+    {
+        if (_stagedBytes is null || string.IsNullOrWhiteSpace(_stagedFileName) || string.IsNullOrWhiteSpace(_stagedContentType))
+        {
+            return null;
+        }
+
+        const double targetAspect = (double)ImageUploadDefaults.TargetWidth / ImageUploadDefaults.TargetHeight;
+        var sourceAspect = (double)_sourceWidth / Math.Max(1, _sourceHeight);
+        var zoom = Math.Clamp(_zoomPercent / 100.0, 1.0, 2.5);
+
+        double baseW = sourceAspect >= targetAspect ? targetAspect / sourceAspect : 1.0;
+        double baseH = sourceAspect >= targetAspect ? 1.0 : sourceAspect / targetAspect;
+
+        var cropWidth = Math.Clamp(baseW / zoom, 0.05, 1.0);
+        var cropHeight = Math.Clamp(baseH / zoom, 0.05, 1.0);
+        var cropX = Math.Clamp((1.0 - cropWidth) * (_offsetX / 100.0), 0.0, 1.0 - cropWidth);
+        var cropY = Math.Clamp((1.0 - cropHeight) * (_offsetY / 100.0), 0.0, 1.0 - cropHeight);
+
+        return new MenuImageUploadPayload(_stagedBytes, _stagedFileName, _stagedContentType, cropX, cropY, cropWidth, cropHeight);
+    }
+
+    private Task EmitPendingPayloadAsync() =>
+        PendingImageChanged.HasDelegate
+            ? PendingImageChanged.InvokeAsync(BuildPayload())
+            : Task.CompletedTask;
+
+    private async Task ClearPendingSelectionAsync()
+    {
+        _previewDataUrl = null;
+        _stagedBytes = null;
+        _stagedFileName = null;
+        _stagedContentType = null;
+        _localError = null;
+        if (PendingImageChanged.HasDelegate)
+        {
+            await PendingImageChanged.InvokeAsync(null);
+        }
+    }
+
+    private async Task TriggerImmediateUploadAsync()
+    {
+        var payload = BuildPayload();
+        if (payload is not null && OnUpload.HasDelegate)
+        {
+            await OnUpload.InvokeAsync(payload);
+            _previewDataUrl = null;
+            _stagedBytes = null;
+        }
+    }
+
+    private Task TriggerRemoveAsync() =>
+        OnRemove.HasDelegate ? OnRemove.InvokeAsync() : Task.CompletedTask;
+
+    private sealed record ImageDimensions(int Width, int Height);
+}

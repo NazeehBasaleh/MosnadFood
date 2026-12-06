@@ -1,0 +1,86 @@
+@using MosnadFood.Web.Services.Admin
+@using MosnadFood.Web.Services.Employee
+@using MosnadFood.Web.Services.Errors
+
+<Dialog Open="@Open"
+        Title="@($"تأكيد التحصيل النقدي — طلب #{Model.OrderId}")"
+        Description="@($"الموظف: {Model.EmployeeName} · المراجعة #{Model.ExpectedOrderRevision}")"
+        Size="ComponentSize.Md"
+        CloseDisabled="@IsSubmitting"
+        CloseOnBackdrop="@(!IsSubmitting)"
+        OnClose="OnCancel">
+    <ChildContent>
+        <div class="d-flex flex-column gap-3">
+            <Alert Variant="AlertVariant.Info"
+                   Title="تحصيل المبلغ الكامل المعتمد"
+                   Description="يُعتمد المبلغ المستحق من الخادم بالكامل ولا يقبل النظام أي دفعات جزئية. يحافظ النظام تلقائياً على معرف العملية عند إعادة المحاولة." />
+
+            @if (ApiError is not null)
+            {
+                <Alert Variant="@(ApiError.IsConcurrencyConflict ? AlertVariant.Warning : AlertVariant.Danger)"
+                       Title="@(ApiError.IsRetryable ? "فشل مؤقت — يمكنك إعادة المحاولة بأمان" : "تعذّر تسجيل التحصيل")"
+                       Description="@ApiError.UserMessageAr">
+                    <ActionTemplate>
+                        @if (ApiError.IsConcurrencyConflict)
+                        {
+                            <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="OnRefreshAfterConflict">
+                                تحديث البيانات
+                            </Button>
+                        }
+                    </ActionTemplate>
+                </Alert>
+            }
+
+            <div class="p-3 rounded-3 d-flex align-items-center justify-content-between"
+                 style="background-color: var(--mf-bg-surface-subtle);">
+                <span class="mf-body-sm">المبلغ المستحق للتحصيل الكامل:</span>
+                <strong class="mf-h4" dir="ltr" style="color: var(--mf-primary);">
+                    @EmployeeStatusFormatting.FormatMoney(Model.ServerAmountDue, Model.CurrencyCode)
+                </strong>
+            </div>
+
+            <EditForm id="@FormId" Model="Model" OnValidSubmit="HandleSubmitAsync" FormName="mf-collect-excess-form">
+                <DataAnnotationsValidator />
+
+                <Textarea Id="collect-note"
+                          Label="ملاحظة التحصيل (اختياري)"
+                          Placeholder="مثال: تم الاستلام نقداً في مكتب الإدارة"
+                          MaxLength="500"
+                          Disabled="@IsSubmitting"
+                          @bind-Value="Model.Note" />
+            </EditForm>
+        </div>
+    </ChildContent>
+    <FooterTemplate>
+        <Button Variant="ButtonVariant.Outline" Disabled="@IsSubmitting" OnClick="OnCancel">
+            إلغاء
+        </Button>
+
+        <Button Type="submit" form="@FormId" Variant="ButtonVariant.Primary" Disabled="@IsSubmitting">
+            @if (IsSubmitting)
+            {
+                <Spinner Size="ComponentSize.Sm" DataIcon="inline-start" />
+                <span>جارٍ تسجيل التحصيل...</span>
+            }
+            else
+            {
+                <span>تأكيد استلام المبلغ كاملاً</span>
+            }
+        </Button>
+    </FooterTemplate>
+</Dialog>
+
+@code {
+    private const string FormId = "mf-collect-excess-form-el";
+
+    [Parameter] public bool Open { get; set; }
+    [Parameter, EditorRequired] public CollectExcessFormModel Model { get; set; } = new();
+    [Parameter] public bool IsSubmitting { get; set; }
+    [Parameter] public ApiError? ApiError { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public EventCallback OnRefreshAfterConflict { get; set; }
+
+    private Task HandleSubmitAsync() =>
+        OnConfirm.HasDelegate ? OnConfirm.InvokeAsync() : Task.CompletedTask;
+}

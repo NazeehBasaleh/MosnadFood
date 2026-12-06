@@ -1,0 +1,64 @@
+@namespace MosnadFood.Web.Components.Employee
+@using MosnadFood.Web.Services.Employee
+
+<div class="p-3 rounded-3 d-flex flex-column gap-2"
+     style="background-color: var(--mf-bg-surface); border: var(--mf-border-thin) solid var(--mf-border-default);">
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
+        <div>
+            <div class="fw-semibold">@Line.Name</div>
+            <div class="mf-body-sm">
+                الوحدة: @Line.Unit · السعر:
+                <span dir="ltr">@EmployeeStatusFormatting.FormatMoney(Line.ExpectedUnitPrice, CurrencyCode)</span>
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(Line.LineTotal, CurrencyCode)</strong>
+            @if (!ReadOnly)
+            {
+                <IconButton Variant="ButtonVariant.Ghost"
+                            Size="ComponentSize.Sm"
+                            AriaLabel="@($"إزالة {Line.Name}")"
+                            OnClick="@(() => OnQuantityChanged.InvokeAsync(0))">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                    </svg>
+                </IconButton>
+            }
+        </div>
+    </div>
+
+    @if (Line.IsUnavailable)
+    {
+        <Alert Variant="AlertVariant.Danger"
+               Title="الصنف غير متاح حالياً"
+               Description="تم إيقاف هذا الصنف أو أرشفته من القائمة. يرجى إزالته قبل المتابعة." />
+    }
+    else if (Line.HasPriceChanged && Line.LatestMenuPrice.HasValue)
+    {
+        <Alert Variant="AlertVariant.Warning"
+               Title="تغيّر سعر الصنف في القائمة"
+               Description="@($"السعر السابق {Line.ExpectedUnitPrice:N0} {CurrencyCode} ← السعر الحالي {Line.LatestMenuPrice.Value:N0} {CurrencyCode}.")" />
+    }
+
+    @if (!ReadOnly && !Line.IsUnavailable)
+    {
+        <div class="d-flex justify-content-end">
+            <QuantitySelector ItemName="@Line.Name"
+                              Quantity="@Line.Quantity"
+                              QuantityChanged="OnQuantityChanged" />
+        </div>
+    }
+    else
+    {
+        <div class="mf-body-sm">الكمية: @Line.Quantity</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public EmployeeCartLine Line { get; set; } = default!;
+    [Parameter] public string CurrencyCode { get; set; } = "YER";
+    [Parameter] public bool ReadOnly { get; set; }
+    [Parameter] public EventCallback<int> OnQuantityChanged { get; set; }
+}

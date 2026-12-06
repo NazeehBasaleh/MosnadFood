@@ -2,6 +2,7 @@ using System.Data;
 using Microsoft.EntityFrameworkCore;
 using MasnadFood.Api.Infrastructure.Auditing;
 using MasnadFood.Api.Infrastructure.Errors;
+using MasnadFood.Api.Infrastructure.Media;
 using MasnadFood.Api.Infrastructure.Persistence;
 using MasnadFood.Api.Infrastructure.Security;
 using MasnadFood.Core.Constants;
@@ -56,11 +57,29 @@ public interface IFoodItemsService
         int itemId,
         ConcurrencyCommandDto request,
         CancellationToken cancellationToken);
+
+    Task<FoodItemDto> SetImageAsync(
+        Guid actorAdminId,
+        int itemId,
+        string rowVersion,
+        Stream imageStream,
+        string? contentType,
+        ImageCropRegion? cropRegion,
+        CancellationToken cancellationToken);
+
+    Task<FoodItemDto> RemoveImageAsync(
+        Guid actorAdminId,
+        int itemId,
+        string rowVersion,
+        CancellationToken cancellationToken);
 }
 
 public sealed class FoodItemsService(
     ApplicationDbContext dbContext,
     IAdminActorValidator adminActorValidator,
+    IImageProcessingService imageProcessingService,
+    IImageStorageService imageStorageService,
+    IImageUrlResolver imageUrlResolver,
     IAuditWriter auditWriter) : IFoodItemsService
 {
     public async Task<PagedResponseDto<FoodItemDto>> GetPagedAsync(
@@ -83,6 +102,7 @@ public sealed class FoodItemsService(
                 i.Price,
                 i.IsAvailable,
                 i.IsArchived,
+                i.ImagePath,
                 i.CreatedAtUtc,
                 i.UpdatedAtUtc,
                 i.RowVersion
@@ -151,7 +171,8 @@ public sealed class FoodItemsService(
                 r.IsArchived,
                 ContractValidationHelper.FromUtcDateTime(r.CreatedAtUtc),
                 ContractValidationHelper.FromUtcDateTime(r.UpdatedAtUtc),
-                Convert.ToBase64String(r.RowVersion)))
+                Convert.ToBase64String(r.RowVersion),
+                imageUrlResolver.Resolve(r.ImagePath)))
             .ToArray();
 
         return PagedResponseDto<FoodItemDto>.Create(items, query.Page, query.PageSize, totalCount);
@@ -166,10 +187,12 @@ public sealed class FoodItemsService(
             {
                 i.FoodCategoryId,
                 CategoryName = i.Category.Name,
+                CategoryImagePath = i.Category.ImagePath,
                 i.Id,
                 i.Name,
                 i.Unit,
-                i.Price
+                i.Price,
+                ItemImagePath = i.ImagePath
             })
             .OrderBy(x => x.CategoryName)
             .ThenBy(x => x.FoodCategoryId)
@@ -178,11 +201,17 @@ public sealed class FoodItemsService(
             .ToListAsync(cancellationToken);
 
         var groups = activeRows
-            .GroupBy(x => new { x.FoodCategoryId, x.CategoryName })
+            .GroupBy(x => new { x.FoodCategoryId, x.CategoryName, x.CategoryImagePath })
             .Select(g => new MenuCategoryGroupDto(
                 g.Key.FoodCategoryId,
                 g.Key.CategoryName,
-                g.Select(i => new MenuFoodItemDto(i.Id, i.Name, i.Unit, i.Price)).ToArray()))
+                g.Select(i => new MenuFoodItemDto(
+                    i.Id,
+                    i.Name,
+                    i.Unit,
+                    i.Price,
+                    imageUrlResolver.Resolve(i.ItemImagePath))).ToArray(),
+                imageUrlResolver.Resolve(g.Key.CategoryImagePath)))
             .ToArray();
 
         return new ActiveMenuResponseDto(groups, SystemDefaults.CurrencyCode);
@@ -214,6 +243,7 @@ public sealed class FoodItemsService(
                 i.Price,
                 i.IsAvailable,
                 i.IsArchived,
+                i.ImagePath,
                 i.CreatedAtUtc,
                 i.UpdatedAtUtc,
                 i.RowVersion
@@ -237,7 +267,8 @@ public sealed class FoodItemsService(
             row.IsArchived,
             ContractValidationHelper.FromUtcDateTime(row.CreatedAtUtc),
             ContractValidationHelper.FromUtcDateTime(row.UpdatedAtUtc),
-            Convert.ToBase64String(row.RowVersion));
+            Convert.ToBase64String(row.RowVersion),
+            imageUrlResolver.Resolve(row.ImagePath));
     }
 
     public async Task<FoodItemDto> CreateAsync(
@@ -602,6 +633,166 @@ public sealed class FoodItemsService(
         return MapDto(item, item.Category.Name, item.Category.IsActive);
     }
 
+    public async Task<FoodItemDto> SetImageAsync(
+        Guid actorAdminId,
+        int itemId,
+        string rowVersion,
+        Stream imageStream,
+        string? contentType,
+        ImageCropRegion? cropRegion,
+        CancellationToken cancellationToken)
+    {
+        var rowVersionBytes = Convert.FromBase64String(rowVersion);
+
+        var processed = await imageProcessingService.ValidateAndProcessAsync(
+            imageStream,
+            contentType,
+            cropRegion,
+            cancellationToken);
+
+        var newImagePath = await imageStorageService.SaveAsync(
+            ImageUploadDefaults.ItemsFolder,
+            processed.Content,
+            processed.FileExtension,
+            cancellationToken);
+
+        string? oldImagePath = null;
+        try
+        {
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+
+            await AppLockHelper.AcquireSharedTransactionLockAsync(
+                dbContext,
+                AppLockResources.UserSecurity(actorAdminId),
+                cancellationToken);
+
+            await AppLockHelper.AcquireExclusiveTransactionLockAsync(
+                dbContext,
+                AppLockResources.MenuCatalog,
+                cancellationToken);
+
+            await adminActorValidator.ValidateActingAdministratorInTransactionAsync(actorAdminId, cancellationToken);
+
+            var item = await dbContext.FoodItems
+                .Include(i => i.Category)
+                .SingleOrDefaultAsync(i => i.Id == itemId, cancellationToken)
+                ?? throw new ResourceNotFoundException($"Food item '{itemId}' was not found.");
+
+            if (item.IsArchived)
+            {
+                throw new ConflictException(
+                    ApiErrorCodes.FoodItemArchived,
+                    "Archived food items cannot modify their image.");
+            }
+
+            if (!item.RowVersion.SequenceEqual(rowVersionBytes))
+            {
+                throw new ConflictException(
+                    ApiErrorCodes.ConcurrencyConflict,
+                    "The food item was modified by another operation. Please reload and retry.");
+            }
+
+            oldImagePath = item.ImagePath;
+            dbContext.Entry(item).Property(i => i.RowVersion).OriginalValue = rowVersionBytes;
+            item.ImagePath = newImagePath;
+
+            auditWriter.StageUserEvent(
+                actorAdminId,
+                "FoodItemImageUpdated",
+                nameof(FoodItem),
+                item.Id.ToString(),
+                oldValues: new { imagePath = oldImagePath },
+                newValues: new { imagePath = newImagePath });
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
+            if (!string.IsNullOrWhiteSpace(oldImagePath) &&
+                !string.Equals(oldImagePath, newImagePath, StringComparison.Ordinal))
+            {
+                await imageStorageService.DeleteIfExistsAsync(oldImagePath, cancellationToken);
+            }
+
+            return MapDto(item, item.Category.Name, item.Category.IsActive);
+        }
+        catch
+        {
+            await imageStorageService.DeleteIfExistsAsync(newImagePath, CancellationToken.None);
+            throw;
+        }
+    }
+
+    public async Task<FoodItemDto> RemoveImageAsync(
+        Guid actorAdminId,
+        int itemId,
+        string rowVersion,
+        CancellationToken cancellationToken)
+    {
+        var rowVersionBytes = Convert.FromBase64String(rowVersion);
+        string? oldImagePath;
+        FoodItem item;
+
+        await using (var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken))
+        {
+            await AppLockHelper.AcquireSharedTransactionLockAsync(
+                dbContext,
+                AppLockResources.UserSecurity(actorAdminId),
+                cancellationToken);
+
+            await AppLockHelper.AcquireExclusiveTransactionLockAsync(
+                dbContext,
+                AppLockResources.MenuCatalog,
+                cancellationToken);
+
+            await adminActorValidator.ValidateActingAdministratorInTransactionAsync(actorAdminId, cancellationToken);
+
+            item = await dbContext.FoodItems
+                .Include(i => i.Category)
+                .SingleOrDefaultAsync(i => i.Id == itemId, cancellationToken)
+                ?? throw new ResourceNotFoundException($"Food item '{itemId}' was not found.");
+
+            if (item.IsArchived)
+            {
+                throw new ConflictException(
+                    ApiErrorCodes.FoodItemArchived,
+                    "Archived food items cannot remove their image.");
+            }
+
+            if (!item.RowVersion.SequenceEqual(rowVersionBytes))
+            {
+                throw new ConflictException(
+                    ApiErrorCodes.ConcurrencyConflict,
+                    "The food item was modified by another operation. Please reload and retry.");
+            }
+
+            oldImagePath = item.ImagePath;
+            if (!string.IsNullOrWhiteSpace(oldImagePath))
+            {
+                dbContext.Entry(item).Property(i => i.RowVersion).OriginalValue = rowVersionBytes;
+                item.ImagePath = null;
+
+                auditWriter.StageUserEvent(
+                    actorAdminId,
+                    "FoodItemImageRemoved",
+                    nameof(FoodItem),
+                    item.Id.ToString(),
+                    oldValues: new { imagePath = oldImagePath },
+                    newValues: new { imagePath = (string?)null });
+
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        if (!string.IsNullOrWhiteSpace(oldImagePath))
+        {
+            await imageStorageService.DeleteIfExistsAsync(oldImagePath, cancellationToken);
+        }
+
+        return MapDto(item, item.Category.Name, item.Category.IsActive);
+    }
+
     private async Task EnsureUniqueNonArchivedNameInCategoryAsync(
         int categoryId,
         string normalizedName,
@@ -629,7 +820,7 @@ public sealed class FoodItemsService(
         }
     }
 
-    private static FoodItemDto MapDto(FoodItem item, string categoryName, bool isCategoryActive) =>
+    private FoodItemDto MapDto(FoodItem item, string categoryName, bool isCategoryActive) =>
         new(
             item.Id,
             item.FoodCategoryId,
@@ -642,5 +833,6 @@ public sealed class FoodItemsService(
             item.IsArchived,
             ContractValidationHelper.FromUtcDateTime(item.CreatedAtUtc),
             ContractValidationHelper.FromUtcDateTime(item.UpdatedAtUtc),
-            Convert.ToBase64String(item.RowVersion));
+            Convert.ToBase64String(item.RowVersion),
+            imageUrlResolver.Resolve(item.ImagePath));
 }

@@ -385,6 +385,10 @@ namespace MasnadFood.EF.Migrations
                         .HasColumnType("datetime2")
                         .HasDefaultValueSql("SYSUTCDATETIME()");
 
+                    b.Property<string>("ImagePath")
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
@@ -422,6 +426,10 @@ namespace MasnadFood.EF.Migrations
 
                     b.Property<int>("FoodCategoryId")
                         .HasColumnType("int");
+
+                    b.Property<string>("ImagePath")
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
 
                     b.Property<bool>("IsArchived")
                         .HasColumnType("bit")

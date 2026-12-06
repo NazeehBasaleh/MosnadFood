@@ -1,0 +1,76 @@
+@namespace MosnadFood.Web.Components.UI.DataDisplay
+@using MosnadFood.Web.Components.UI.Core
+
+<section class="@ComputedClass"
+         @attributes="ComponentCss.WithoutClassAndReserved(AdditionalAttributes)">
+    @if (HasHeader)
+    {
+        <header class="mf-card__header">
+            @if (HeaderTemplate is not null)
+            {
+                @HeaderTemplate
+            }
+            else
+            {
+                <div class="mf-card__heading">
+                    @if (!string.IsNullOrWhiteSpace(Title))
+                    {
+                        <h3 class="mf-card__title">@Title</h3>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Description))
+                    {
+                        <p class="mf-card__description">@Description</p>
+                    }
+                </div>
+            }
+
+            @if (HeaderActions is not null)
+            {
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    @HeaderActions
+                </div>
+            }
+        </header>
+    }
+
+    @if (ChildContent is not null)
+    {
+        <div class="@(FlushBody ? string.Empty : "mf-card__body")">
+            @ChildContent
+        </div>
+    }
+
+    @if (FooterTemplate is not null)
+    {
+        <footer class="mf-card__footer">
+            @FooterTemplate
+        </footer>
+    }
+</section>
+
+@code {
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public bool Interactive { get; set; }
+    [Parameter] public bool Promo { get; set; }
+    [Parameter] public bool FlushBody { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? HeaderTemplate { get; set; }
+    [Parameter] public RenderFragment? HeaderActions { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? FooterTemplate { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private bool HasHeader =>
+        HeaderTemplate is not null ||
+        HeaderActions is not null ||
+        !string.IsNullOrWhiteSpace(Title) ||
+        !string.IsNullOrWhiteSpace(Description);
+
+    private string ComputedClass => ComponentCss.Combine(
+        "mf-card",
+        Interactive ? "mf-card--interactive" : null,
+        Promo ? "mf-card--promo" : null,
+        Class,
+        ComponentCss.ExtractClass(AdditionalAttributes));
+}

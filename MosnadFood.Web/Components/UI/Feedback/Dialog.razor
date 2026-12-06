@@ -1,0 +1,80 @@
+@namespace MosnadFood.Web.Components.UI.Feedback
+@using MosnadFood.Web.Components.UI.Actions
+@using MosnadFood.Web.Components.UI.Core
+
+@if (Open)
+{
+    <div class="mf-dialog-backdrop" @onclick="HandleBackdropClickAsync">
+        <div class="@DialogClass"
+             role="@Role"
+             aria-modal="true"
+             aria-labelledby="@_titleId"
+             @onclick:stopPropagation="true">
+            <header class="mf-dialog__header">
+                <div class="d-flex flex-column gap-1 min-width-0">
+                    <h2 id="@_titleId" class="mf-dialog__title">@Title</h2>
+                    @if (!string.IsNullOrWhiteSpace(Description))
+                    {
+                        <p class="mf-dialog__description">@Description</p>
+                    }
+                </div>
+
+                @if (ShowCloseButton)
+                {
+                    <IconButton Variant="ButtonVariant.Ghost"
+                                Size="ComponentSize.Sm"
+                                Disabled="@CloseDisabled"
+                                AriaLabel="@CloseAriaLabel"
+                                OnClick="RequestCloseAsync">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <line x1="18" y1="6" x2="6" y2="18" />
+                            <line x1="6" y1="6" x2="18" y2="18" />
+                        </svg>
+                    </IconButton>
+                }
+            </header>
+
+            <div class="mf-dialog__body">
+                @ChildContent
+            </div>
+
+            @if (FooterTemplate is not null)
+            {
+                <footer class="mf-dialog__footer">
+                    @FooterTemplate
+                </footer>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private readonly string _titleId = $"mf-dlg-{Guid.NewGuid():N}"[..14];
+
+    [Parameter] public bool Open { get; set; }
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public ComponentSize Size { get; set; } = ComponentSize.Md;
+    [Parameter] public string Role { get; set; } = "dialog";
+    [Parameter] public bool ShowCloseButton { get; set; } = true;
+    [Parameter] public bool CloseOnBackdrop { get; set; } = true;
+    [Parameter] public bool CloseDisabled { get; set; }
+    [Parameter] public string CloseAriaLabel { get; set; } = "إغلاق النافذة";
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? FooterTemplate { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string DialogClass => ComponentCss.Combine(
+        "mf-dialog",
+        ComponentCss.SizeClass("mf-dialog", Size),
+        Class);
+
+    private Task HandleBackdropClickAsync() =>
+        CloseOnBackdrop && !CloseDisabled
+            ? RequestCloseAsync()
+            : Task.CompletedTask;
+
+    private Task RequestCloseAsync() =>
+        OnClose.HasDelegate ? OnClose.InvokeAsync() : Task.CompletedTask;
+}

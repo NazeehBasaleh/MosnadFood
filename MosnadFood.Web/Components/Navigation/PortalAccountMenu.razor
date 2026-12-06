@@ -1,0 +1,90 @@
+@namespace MosnadFood.Web.Components.Navigation
+@using MasnadFood.Core.Constants
+@using MosnadFood.Web.Components.Auth
+@using MosnadFood.Web.Services.Auth
+@inject NavigationManager Navigation
+
+<AuthorizeView>
+    <Authorized>
+        <div class="mf-account-menu">
+            <Button Variant="ButtonVariant.Outline"
+                    Size="ComponentSize.Sm"
+                    aria-expanded="@(_menuOpen ? "true" : "false")"
+                    aria-haspopup="menu"
+                    OnClick="ToggleMenu">
+                <span class="text-truncate" style="max-width: 140px;">@(context.User.Identity?.Name ?? "الحساب")</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                </svg>
+            </Button>
+
+            @if (_menuOpen)
+            {
+                <div class="mf-account-menu__panel" role="menu" aria-label="قائمة الحساب">
+                    <div class="d-flex align-items-center justify-content-between gap-2">
+                        <span class="mf-body-sm fw-semibold text-truncate">@context.User.Identity?.Name</span>
+                        @if (context.User.IsInRole(RoleNames.Admin))
+                        {
+                            <Badge Variant="BadgeVariant.Primary">مسؤول</Badge>
+                        }
+                        else
+                        {
+                            <Badge Variant="BadgeVariant.Neutral">موظف</Badge>
+                        }
+                    </div>
+
+                    <Separator />
+
+                    @if (context.User.IsInRole(RoleNames.Admin))
+                    {
+                        @if (IsAdminPortal)
+                        {
+                            <Button Variant="ButtonVariant.Soft"
+                                    Size="ComponentSize.Sm"
+                                    Block="true"
+                                    OnClick="@(() => NavigateAndClose("/employee/today"))">
+                                الانتقال إلى طلبي الشخصي
+                            </Button>
+                        }
+                        else
+                        {
+                            <Button Variant="ButtonVariant.Soft"
+                                    Size="ComponentSize.Sm"
+                                    Block="true"
+                                    OnClick="@(() => NavigateAndClose("/admin/dashboard"))">
+                                الانتقال إلى بوابة الإدارة
+                            </Button>
+                        }
+                    }
+
+                    @if (!context.User.HasClaim(PortalPolicies.PasswordChangeClaim, "true"))
+                    {
+                        <Button Variant="ButtonVariant.Ghost"
+                                Size="ComponentSize.Sm"
+                                Block="true"
+                                OnClick="@(() => NavigateAndClose("/auth/change-password"))">
+                            تغيير كلمة المرور
+                        </Button>
+                    }
+
+                    <Separator />
+                    <LogoutButton Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" />
+                </div>
+            }
+        </div>
+    </Authorized>
+</AuthorizeView>
+
+@code {
+    private bool _menuOpen;
+
+    [Parameter] public bool IsAdminPortal { get; set; }
+
+    private void ToggleMenu() => _menuOpen = !_menuOpen;
+
+    private void NavigateAndClose(string url)
+    {
+        _menuOpen = false;
+        Navigation.NavigateTo(url);
+    }
+}

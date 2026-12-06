@@ -145,22 +145,22 @@ public sealed class IdentitySecurityOptions
 {
     public const string SectionName = "IdentitySecurity";
 
-    [Range(8, 128)]
-    public int PasswordMinLength { get; init; } = 8;
+    [Range(7, 128)]
+    public int PasswordMinLength { get; init; } = 7;
 
-    [Range(8, 128)]
+    [Range(7, 128)]
     public int PasswordMaxLength { get; init; } = 128;
 
     [Range(1, 16)]
-    public int RequiredUniqueChars { get; init; } = 4;
+    public int RequiredUniqueChars { get; init; } = 1;
 
-    public bool RequireDigit { get; init; } = true;
+    public bool RequireDigit { get; init; } = false;
 
-    public bool RequireLowercase { get; init; } = true;
+    public bool RequireLowercase { get; init; } = false;
 
-    public bool RequireUppercase { get; init; } = true;
+    public bool RequireUppercase { get; init; } = false;
 
-    public bool RequireNonAlphanumeric { get; init; } = true;
+    public bool RequireNonAlphanumeric { get; init; } = false;
 
     [Range(1, 20)]
     public int MaxFailedAccessAttempts { get; init; } = 5;

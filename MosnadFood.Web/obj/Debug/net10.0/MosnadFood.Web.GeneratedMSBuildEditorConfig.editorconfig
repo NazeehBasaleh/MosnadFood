@@ -27,20 +27,152 @@ build_property.EnableCodeStyleSeverity =
 build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xBcHAucmF6b3I=
 build_metadata.AdditionalFiles.CssScope = 
 
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Auth/AuthCircuitGuard.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xBdXRoXEF1dGhDaXJjdWl0R3VhcmQucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Auth/LogoutButton.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xBdXRoXExvZ291dEJ1dHRvbi5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Employee/BudgetCard.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xFbXBsb3llZVxCdWRnZXRDYXJkLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Employee/CartItem.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xFbXBsb3llZVxDYXJ0SXRlbS5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Employee/FoodCard.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xFbXBsb3llZVxGb29kQ2FyZC5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Employee/OrderSummary.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xFbXBsb3llZVxPcmRlclN1bW1hcnkucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Employee/QuantitySelector.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xFbXBsb3llZVxRdWFudGl0eVNlbGVjdG9yLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
 [C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Layout/AdministrationLayout.razor]
 build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xMYXlvdXRcQWRtaW5pc3RyYXRpb25MYXlvdXQucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Layout/AuthLayout.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xMYXlvdXRcQXV0aExheW91dC5yYXpvcg==
 build_metadata.AdditionalFiles.CssScope = 
 
 [C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Layout/EmployeeLayout.razor]
 build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xMYXlvdXRcRW1wbG95ZWVMYXlvdXQucmF6b3I=
 build_metadata.AdditionalFiles.CssScope = 
 
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Layout/LoginLayout.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xMYXlvdXRcTG9naW5MYXlvdXQucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
 [C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Layout/MainLayout.razor]
 build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xMYXlvdXRcTWFpbkxheW91dC5yYXpvcg==
 build_metadata.AdditionalFiles.CssScope = 
 
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Navigation/AdminSidebarNav.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xOYXZpZ2F0aW9uXEFkbWluU2lkZWJhck5hdi5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Navigation/NavIcon.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xOYXZpZ2F0aW9uXE5hdkljb24ucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Navigation/PortalAccountMenu.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xOYXZpZ2F0aW9uXFBvcnRhbEFjY291bnRNZW51LnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Navigation/PortalBreadcrumb.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xOYXZpZ2F0aW9uXFBvcnRhbEJyZWFkY3J1bWIucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/AdminOrderDetail.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxBZG1pbk9yZGVyRGV0YWlsLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/ApprovalDecisionDialog.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxBcHByb3ZhbERlY2lzaW9uRGlhbG9nLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/Approvals.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxBcHByb3ZhbHMucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/AuditLogs.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxBdWRpdExvZ3MucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/CollectExcessDialog.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxDb2xsZWN0RXhjZXNzRGlhbG9nLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/Collections.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxDb2xsZWN0aW9ucy5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
 [C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/Dashboard.razor]
 build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxEYXNoYm9hcmQucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/EmployeeEditorDialog.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxFbXBsb3llZUVkaXRvckRpYWxvZy5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/Employees.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxFbXBsb3llZXMucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/FoodCategoryDialog.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxGb29kQ2F0ZWdvcnlEaWFsb2cucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/FoodItemCreateDialog.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxGb29kSXRlbUNyZWF0ZURpYWxvZy5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/FoodItemDetailsDialog.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxGb29kSXRlbURldGFpbHNEaWFsb2cucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/FoodItemPriceDialog.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxGb29kSXRlbVByaWNlRGlhbG9nLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/Menu.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxNZW51LnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/Reports.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxSZXBvcnRzLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/ResetEmployeePasswordDialog.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxSZXNldEVtcGxveWVlUGFzc3dvcmREaWFsb2cucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/ReversePaymentDialog.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxSZXZlcnNlUGF5bWVudERpYWxvZy5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/Sessions.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxTZXNzaW9ucy5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/SessionSettlement.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxTZXNzaW9uU2V0dGxlbWVudC5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/SessionSettlementPanel.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxTZXNzaW9uU2V0dGxlbWVudFBhbmVsLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/Settings.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBZG1pbmlzdHJhdGlvblxTZXR0aW5ncy5yYXpvcg==
 build_metadata.AdditionalFiles.CssScope = 
 
 [C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Administration/_Imports.razor]
@@ -57,6 +189,30 @@ build_metadata.AdditionalFiles.CssScope =
 
 [C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Auth/Login.razor]
 build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xBdXRoXExvZ2luLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Dev/ComponentsShowcase.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xEZXZcQ29tcG9uZW50c1Nob3djYXNlLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Employee/Account.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xFbXBsb3llZVxBY2NvdW50LnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Employee/Cart.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xFbXBsb3llZVxDYXJ0LnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Employee/MenuPage.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xFbXBsb3llZVxNZW51UGFnZS5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Employee/OrderDetail.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xFbXBsb3llZVxPcmRlckRldGFpbC5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Employee/Orders.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xQYWdlc1xFbXBsb3llZVxPcmRlcnMucmF6b3I=
 build_metadata.AdditionalFiles.CssScope = 
 
 [C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Pages/Employee/Today.razor]
@@ -85,6 +241,106 @@ build_metadata.AdditionalFiles.CssScope =
 
 [C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/Routes.razor]
 build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xSb3V0ZXMucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/Actions/Button.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxBY3Rpb25zXEJ1dHRvbi5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/Actions/IconButton.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxBY3Rpb25zXEljb25CdXR0b24ucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/DataDisplay/Badge.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxEYXRhRGlzcGxheVxCYWRnZS5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/DataDisplay/Card.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxEYXRhRGlzcGxheVxDYXJkLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/DataDisplay/DataTable.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxEYXRhRGlzcGxheVxEYXRhVGFibGUucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/DataDisplay/MenuImage.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxEYXRhRGlzcGxheVxNZW51SW1hZ2UucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/DataDisplay/Pagination.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxEYXRhRGlzcGxheVxQYWdpbmF0aW9uLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/DataDisplay/Separator.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxEYXRhRGlzcGxheVxTZXBhcmF0b3IucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/Feedback/Alert.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxGZWVkYmFja1xBbGVydC5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/Feedback/AlertDialog.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxGZWVkYmFja1xBbGVydERpYWxvZy5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/Feedback/Dialog.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxGZWVkYmFja1xEaWFsb2cucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/Feedback/EmptyState.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxGZWVkYmFja1xFbXB0eVN0YXRlLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/Feedback/Skeleton.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxGZWVkYmFja1xTa2VsZXRvbi5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/Feedback/Snackbar.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxGZWVkYmFja1xTbmFja2Jhci5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/Feedback/SnackbarHost.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxGZWVkYmFja1xTbmFja2Jhckhvc3QucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/Feedback/Spinner.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxGZWVkYmFja1xTcGlubmVyLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/Forms/Checkbox.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxGb3Jtc1xDaGVja2JveC5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/Forms/FormField.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxGb3Jtc1xGb3JtRmllbGQucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/Forms/ImageUpload.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxGb3Jtc1xJbWFnZVVwbG9hZC5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/Forms/Input.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxGb3Jtc1xJbnB1dC5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/Forms/PasswordInput.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxGb3Jtc1xQYXNzd29yZElucHV0LnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/Forms/SearchField.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxGb3Jtc1xTZWFyY2hGaWVsZC5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/Forms/Select.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxGb3Jtc1xTZWxlY3QucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/Forms/Textarea.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxGb3Jtc1xUZXh0YXJlYS5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/UI/Icons/IconsaxIcon.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xVSVxJY29uc1xJY29uc2F4SWNvbi5yYXpvcg==
 build_metadata.AdditionalFiles.CssScope = 
 
 [C:/Users/nazee/Documents/GitHub/Masnad Food/MosnadFood.Web/Components/_Imports.razor]

@@ -40,6 +40,10 @@ public sealed class FoodItemConfiguration : IEntityTypeConfiguration<FoodItem>
             .HasDefaultValue(false)
             .ValueGeneratedNever();
 
+        builder.Property(i => i.ImagePath)
+            .HasMaxLength(FieldLengths.ImagePathMaxLength)
+            .IsRequired(false);
+
         builder.Property(i => i.CreatedAtUtc)
             .HasColumnType("datetime2")
             .HasDefaultValueSql("SYSUTCDATETIME()");

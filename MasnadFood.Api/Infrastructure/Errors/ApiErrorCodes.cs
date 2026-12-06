@@ -64,4 +64,6 @@ public static class ApiErrorCodes
     public const string PdfGenerationFailed = "PDF_GENERATION_FAILED";
     public const string InvalidCompletionMode = "INVALID_COMPLETION_MODE";
     public const string SessionCompletionBlockedUnpaidExcess = "SESSION_COMPLETION_BLOCKED_UNPAID_EXCESS";
+    public const string ImageInvalidFormat = "IMAGE_INVALID_FORMAT";
+    public const string ImageTooLarge = "IMAGE_TOO_LARGE";
 }

@@ -40,6 +40,12 @@ public interface IApiClient
         bool requiresAuthentication = true,
         CancellationToken cancellationToken = default);
 
+    Task<ApiResult<TResponse>> PutMultipartAsync<TResponse>(
+        string relativeUri,
+        HttpContent content,
+        bool requiresAuthentication = true,
+        CancellationToken cancellationToken = default);
+
     Task<ApiResult<TResponse>> PatchAsync<TRequest, TResponse>(
         string relativeUri,
         TRequest payload,
@@ -53,6 +59,11 @@ public interface IApiClient
         CancellationToken cancellationToken = default);
 
     Task<ApiResult> DeleteAsync(
+        string relativeUri,
+        bool requiresAuthentication = true,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<TResponse>> DeleteAsync<TResponse>(
         string relativeUri,
         bool requiresAuthentication = true,
         CancellationToken cancellationToken = default);

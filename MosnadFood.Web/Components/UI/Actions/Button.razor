@@ -1,0 +1,46 @@
+@namespace MosnadFood.Web.Components.UI.Actions
+@using MosnadFood.Web.Components.UI.Core
+
+<button type="@Type"
+        class="@ComputedClass"
+        disabled="@Disabled"
+        aria-disabled="@(Disabled ? "true" : null)"
+        @onclick="OnClick"
+        @attributes="ForwardedAttributes">
+    @ChildContent
+</button>
+
+@code {
+    [Parameter] public ButtonVariant Variant { get; set; } = ButtonVariant.Primary;
+    [Parameter] public ComponentSize Size { get; set; } = ComponentSize.Md;
+    [Parameter] public string Type { get; set; } = "button";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool Block { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IReadOnlyDictionary<string, object>? ForwardedAttributes =>
+        ComponentCss.WithoutClassAndReserved(AdditionalAttributes, "type", "disabled");
+
+    private string VariantClass => Variant switch
+    {
+        ButtonVariant.Primary => "mf-btn--primary",
+        ButtonVariant.Secondary => "mf-btn--secondary",
+        ButtonVariant.Soft => "mf-btn--soft",
+        ButtonVariant.Outline => "mf-btn--outline",
+        ButtonVariant.Ghost => "mf-btn--ghost",
+        ButtonVariant.Danger => "mf-btn--danger",
+        _ => "mf-btn--primary"
+    };
+
+    private string ComputedClass => ComponentCss.Combine(
+        "mf-btn",
+        VariantClass,
+        ComponentCss.SizeClass("mf-btn", Size),
+        Block ? "mf-btn--block" : null,
+        Disabled ? "is-disabled" : null,
+        Class,
+        ComponentCss.ExtractClass(AdditionalAttributes));
+}

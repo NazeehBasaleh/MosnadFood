@@ -67,6 +67,12 @@
       "skillPath": "skills/figma-use/SKILL.md",
       "computedHash": "9515f9ddda4c5279bf48c7c9b8bbf62f48b03a570dd658b1e89fb86a766c76ac"
     },
+    "unslop": {
+      "source": "heydamir/unslop",
+      "sourceType": "github",
+      "skillPath": "skills/unslop/SKILL.md",
+      "computedHash": "c2e7492d02be57d508d894995007c4f598de6fe9657bbdc7219b1a77fc602e50"
+    },
     "web-design-guidelines": {
       "source": "vercel-labs/agent-skills",
       "sourceType": "github",

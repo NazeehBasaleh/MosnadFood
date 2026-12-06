@@ -1,0 +1,80 @@
+@namespace MosnadFood.Web.Components.UI.Feedback
+@using MosnadFood.Web.Services.Notifications
+@implements IDisposable
+@inject IServiceProvider ServiceProvider
+
+@if (_snackbarService is not null)
+{
+    <section class="@HostClass" aria-label="إشعارات النظام">
+        @foreach (var item in _snackbarService.Items)
+        {
+            <Snackbar @key="item.Id" Item="item" OnDismiss="HandleDismiss" />
+        }
+    </section>
+}
+
+@code {
+    private ISnackbarService? _snackbarService;
+    private IJSRuntime? _jsRuntime;
+    private bool _consumedPendingFlash;
+
+    [Parameter] public bool HasBottomNav { get; set; }
+
+    private string HostClass => HasBottomNav
+        ? "mf-snackbar-viewport mf-snackbar-viewport--above-nav"
+        : "mf-snackbar-viewport";
+
+    protected override void OnInitialized()
+    {
+        _snackbarService = ServiceProvider.GetService(typeof(ISnackbarService)) as ISnackbarService;
+        _jsRuntime = ServiceProvider.GetService(typeof(IJSRuntime)) as IJSRuntime;
+        if (_snackbarService is not null)
+        {
+            _snackbarService.Changed += HandleSnackbarChanged;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _consumedPendingFlash || _snackbarService is null || _jsRuntime is null)
+        {
+            return;
+        }
+
+        _consumedPendingFlash = true;
+        await TryRestorePendingFlashAsync(_snackbarService, _jsRuntime);
+    }
+
+    public static async Task TryRestorePendingFlashAsync(ISnackbarService snackbarService, IJSRuntime jsRuntime)
+    {
+        try
+        {
+            var flash = await jsRuntime.InvokeAsync<PendingSnackbarFlash?>("mfSnackbarFlash.consume");
+            if (flash is not null && !string.IsNullOrWhiteSpace(flash.Message))
+            {
+                var severity = Enum.IsDefined(typeof(SnackbarSeverity), flash.Severity)
+                    ? (SnackbarSeverity)flash.Severity
+                    : SnackbarSeverity.Success;
+                snackbarService.Show(severity, flash.Message, flash.Title);
+            }
+        }
+        catch
+        {
+            // Safe fallback when prerendering or when browser storage/JS runtime is unavailable.
+        }
+    }
+
+    private void HandleSnackbarChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void HandleDismiss(Guid id) => _snackbarService?.BeginDismiss(id);
+
+    public void Dispose()
+    {
+        if (_snackbarService is not null)
+        {
+            _snackbarService.Changed -= HandleSnackbarChanged;
+        }
+    }
+
+    private sealed record PendingSnackbarFlash(int Severity, string Message, string? Title);
+}

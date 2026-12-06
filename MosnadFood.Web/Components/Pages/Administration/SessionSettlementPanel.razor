@@ -1,0 +1,632 @@
+@using System.Globalization
+@using MasnadFood.Core.Constants
+@using MasnadFood.Core.Contracts.DailySessions
+@using MasnadFood.Core.Enums
+@using MosnadFood.Web.Services.Admin
+@using MosnadFood.Web.Services.Api
+@using MosnadFood.Web.Services.Employee
+@using MosnadFood.Web.Services.Errors
+@inject IDailySessionSettlementApiClient SettlementApiClient
+@inject IAdminDailyOrdersApiClient DailyOrdersClient
+@inject IBrowserFileDownloader FileDownloader
+@inject NavigationManager Navigation
+
+<div class="d-flex flex-column gap-4">
+    @if (!string.IsNullOrWhiteSpace(_successBanner))
+    {
+        <Alert Variant="AlertVariant.Success"
+               Dismissible="true"
+               OnDismiss="() => _successBanner = null"
+               Title="تم تنفيذ العملية بنجاح"
+               Description="@_successBanner" />
+    }
+
+    @if (_error is not null)
+    {
+        <Alert Variant="@(_error.IsConcurrencyConflict ? AlertVariant.Warning : AlertVariant.Danger)"
+               Title="تعذّر تنفيذ الإجراء"
+               Description="@_error.UserMessageAr">
+            <ActionTemplate>
+                @if (_error.IsConcurrencyConflict || _error.IsRetryable ||
+                     _error.ErrorCode is ApiErrorCodeCatalog.ExportSnapshotChanged or ApiErrorCodeCatalog.InvalidSessionStateTransition)
+                {
+                    <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="ReloadSessionAsync">
+                        تحديث بيانات الجلسة
+                    </Button>
+                }
+            </ActionTemplate>
+        </Alert>
+    }
+
+    @{
+        var statusMeta = AdminOrderFormatting.DescribeDailySessionStatus(Session.Status);
+        var exportBlock = DailySessionSettlementRules.DescribeExportBlockAr(Session, _preview);
+        var canExportNow = Session.Status == DailySessionStatus.Closed
+            && Session.CanExport
+            && (_preview?.CanExport ?? false);
+        var canDownloadHistorical = DailySessionSettlementRules.CanDownloadHistoricalPdf(Session);
+        var canCompleteNormalNow = Session.Status == DailySessionStatus.Exported
+            && Session.CanCompleteNormal
+            && Session.UnpaidExcessOrdersCount == 0
+            && Session.TotalOutstandingExcess <= 0m;
+    }
+
+    <Card Title="معاينة طلب المطعم المجمّع وتصدير PDF"
+          Description="@($"{Session.RestaurantName} · جلسة {Session.BusinessDate:yyyy-MM-dd}")">
+        <HeaderActions>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <Badge Variant="@statusMeta.Badge">@statusMeta.LabelAr</Badge>
+
+                @if (Session.Status == DailySessionStatus.Closed && Session.ConfirmedOrdersCount > 0)
+                {
+                    <Button Variant="ButtonVariant.Primary"
+                            Size="ComponentSize.Sm"
+                            Disabled="@(!canExportNow || _actionGuard.IsSubmitting)"
+                            OnClick="() => _exportConfirmOpen = true">
+                        @if (_actionGuard.IsSubmitting && _pendingAction == SettlementAction.Export)
+                        {
+                            <Spinner Size="ComponentSize.Sm" DataIcon="inline-start" />
+                            <span>جارٍ التصدير...</span>
+                        }
+                        else
+                        {
+                            <span>تصدير طلب المطعم (PDF)</span>
+                        }
+                    </Button>
+                }
+
+                @if (canDownloadHistorical)
+                {
+                    <Button Variant="ButtonVariant.Outline"
+                            Size="ComponentSize.Sm"
+                            Disabled="@_actionGuard.IsSubmitting"
+                            OnClick="DownloadHistoricalPdfAsync">
+                        @if (_actionGuard.IsSubmitting && _pendingAction == SettlementAction.HistoricalDownload)
+                        {
+                            <Spinner Size="ComponentSize.Sm" DataIcon="inline-start" />
+                            <span>جارٍ التنزيل...</span>
+                        }
+                        else
+                        {
+                            <span>تنزيل ملف PDF التاريخي</span>
+                        }
+                    </Button>
+                }
+            </div>
+        </HeaderActions>
+
+        <ChildContent>
+            <div class="d-flex flex-column gap-3">
+                @if (exportBlock is { } block)
+                {
+                    <Alert Variant="@(Session.PendingApprovalOrdersCount > 0 ? AlertVariant.Warning : AlertVariant.Info)"
+                           Title="@block.TitleAr"
+                           Description="@block.DescriptionAr">
+                        <ActionTemplate>
+                            @if (Session.PendingApprovalOrdersCount > 0 || (_preview?.PendingApprovalsCount ?? 0) > 0)
+                            {
+                                <Button Variant="ButtonVariant.Soft"
+                                        Size="ComponentSize.Sm"
+                                        OnClick="@(() => Navigation.NavigateTo("/admin/approvals"))">
+                                    الذهاب لطلبات الاعتماد
+                                </Button>
+                            }
+                        </ActionTemplate>
+                    </Alert>
+                }
+                else if (Session.Status is DailySessionStatus.Exported or DailySessionStatus.Completed && Session.ExportedAtUtc.HasValue)
+                {
+                    <Alert Variant="AlertVariant.Info"
+                           Title="تم تصدير طلب المطعم"
+                           Description="@($"صدر ملف التصدير المعتمد بتاريخ {Session.ExportedAtUtc.Value.ToLocalTime():yyyy-MM-dd HH:mm}، ويمكن إعادة تنزيل نسخة PDF مطابقة في أي وقت.")" />
+                }
+
+                <DataTable TItem="ExportAggregatedItemDto"
+                           Items="@_preview?.AggregatedItems"
+                           IsLoading="@_loadingPreview"
+                           AriaLabel="جدول أصناف طلب المطعم المجمع"
+                           EmptyTitle="لا توجد أصناف مؤكدة للتصدير"
+                           EmptyDescription="لم تسجل طلبات مؤكدة تحتوي على أصناف في هذه الجلسة.">
+                    <HeaderTemplate>
+                        <th>الصنف</th>
+                        <th>الوحدة</th>
+                        <th>سعر الوحدة</th>
+                        <th>إجمالي الكمية</th>
+                        <th class="text-end">إجمالي السطر</th>
+                    </HeaderTemplate>
+                    <RowTemplate Context="item">
+                        <td><strong>@item.FoodItemNameSnapshot</strong></td>
+                        <td>@item.UnitSnapshot</td>
+                        <td dir="ltr">@EmployeeStatusFormatting.FormatMoney(item.UnitPriceSnapshot, CurrencyCode)</td>
+                        <td>@item.TotalQuantity</td>
+                        <td class="text-end" dir="ltr">
+                            <strong>@EmployeeStatusFormatting.FormatMoney(item.LineTotal, CurrencyCode)</strong>
+                        </td>
+                    </RowTemplate>
+                </DataTable>
+
+                <div class="p-3 rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-2"
+                     style="background-color: var(--mf-bg-surface-subtle);">
+                    <span class="mf-body-sm">
+                        الطلبات المؤكدة المعتمدة: <strong>@(_preview?.ConfirmedOrdersCount ?? Session.ConfirmedOrdersCount)</strong>
+                        · بانتظار الاعتماد: <strong>@(_preview?.PendingApprovalsCount ?? Session.PendingApprovalOrdersCount)</strong>
+                    </span>
+                    <span class="mf-body-sm">
+                        إجمالي تكلفة الوجبات:
+                        <strong class="mf-h4 ms-1" dir="ltr">
+                            @EmployeeStatusFormatting.FormatMoney(_preview?.TotalMealCost ?? Session.TotalMealCost, CurrencyCode)
+                        </strong>
+                    </span>
+                </div>
+            </div>
+        </ChildContent>
+    </Card>
+
+    <Card Title="الملخص المالي والتسوية النهائية"
+          Description="الأرقام المعروضة محسوبة ومعتمدة من الخادم ولا تقبل أي تعديل يدوي.">
+        <ChildContent>
+            <div class="d-flex flex-column gap-3">
+                <div class="row g-3">
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
+                            <div class="mf-body-sm">إجمالي الوجبات</div>
+                            <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(Session.TotalMealCost, CurrencyCode)</strong>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
+                            <div class="mf-body-sm">حصة الشركة للطعام</div>
+                            <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(Session.TotalCompanyFoodShare, CurrencyCode)</strong>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
+                            <div class="mf-body-sm">زيادة الموظفين</div>
+                            <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(Session.TotalEmployeeExcess, CurrencyCode)</strong>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-3">
+                        <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
+                            <div class="mf-body-sm">المحصّل من الموظفين</div>
+                            <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(Session.TotalCollectedExcess, CurrencyCode)</strong>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-8 col-lg-3">
+                        <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
+                            <div class="mf-body-sm">المتبقي غير المحصّل</div>
+                            <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(Session.TotalOutstandingExcess, CurrencyCode)</strong>
+                            <div class="mf-body-sm">عدد الطلبات غير المسددة: @Session.UnpaidExcessOrdersCount</div>
+                        </div>
+                    </div>
+                </div>
+
+                @if (Session.Status == DailySessionStatus.Completed)
+                {
+                    <Separator />
+                    <div class="row g-3">
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                <div class="mf-body-sm">رسوم التوصيل المعتمدة</div>
+                                <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(Session.DeliveryFee ?? 0m, CurrencyCode)</strong>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                <div class="mf-body-sm">إجمالي تكلفة الشركة النهائي</div>
+                                <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(Session.CompanyTotalCost ?? Session.TotalCompanyFoodShare, CurrencyCode)</strong>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                <div class="mf-body-sm">الإجمالي الكلي للجلسة</div>
+                                <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(Session.GrandTotal ?? Session.TotalMealCost, CurrencyCode)</strong>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </ChildContent>
+    </Card>
+
+    <Card Title="إتمام وإقفال الجلسة اليومية"
+          Description="إغلاق الحسابات النهائية مع المطعم والموظفين وحفظ سجل الإتمام.">
+        <ChildContent>
+            @if (Session.Status == DailySessionStatus.Completed)
+            {
+                var completionKind = Session.ConfirmedOrdersCount == 0
+                    ? "تم إتمام هذه الجلسة كجلسة بلا طلبات مؤكدة."
+                    : "تم إتمام التسوية المالية لهذه الجلسة نهائياً وإقفالها.";
+                var completedAtText = Session.CompletedAtUtc.HasValue
+                    ? $" بتاريخ {Session.CompletedAtUtc.Value.ToLocalTime():yyyy-MM-dd HH:mm}."
+                    : string.Empty;
+
+                <Alert Variant="AlertVariant.Success"
+                       Title="جلسة يومية مكتملة ومقفلة"
+                       Description="@($"{completionKind}{completedAtText}")" />
+            }
+            else if (Session.Status is DailySessionStatus.Scheduled or DailySessionStatus.Open)
+            {
+                <Alert Variant="AlertVariant.Info"
+                       Title="الإتمام غير متاح قبل إغلاق الجلسة"
+                       Description="يُسمح بإتمام الجلسة اليومية فقط بعد انتهاء نافذة استقبال الطلبات وإغلاق الجلسة." />
+            }
+            else if (Session.Status == DailySessionStatus.Closed)
+            {
+                @if (Session.CanCompleteZeroOrder && Session.ConfirmedOrdersCount == 0)
+                {
+                    <div class="d-flex flex-column gap-3">
+                        <Alert Variant="AlertVariant.Info"
+                               Title="إتمام جلسة بلا طلبات مؤكدة"
+                               Description="@($"لا تحتوي هذه الجلسة على أي طلبات مؤكدة. سيتم إقفال الجلسة برسوم توصيل صفرية ودون إنشاء ملف تصدير للمطعم، مع حفظ السجلات غير المؤكدة (مسودات: {Session.DraftOrdersCount} · مرفوضة: {Session.RejectedOrdersCount} · ملغاة: {Session.CancelledOrdersCount}).")" />
+
+                        <div class="d-flex justify-content-end">
+                            <Button Variant="ButtonVariant.Primary"
+                                    Disabled="@_actionGuard.IsSubmitting"
+                                    OnClick="() => _zeroOrderConfirmOpen = true">
+                                إتمام جلسة بلا طلبات
+                            </Button>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <Alert Variant="AlertVariant.Info"
+                           Title="يلزم التصدير قبل الإتمام العادي"
+                           Description="تحتوي هذه الجلسة على طلبات مؤكدة؛ يجب تصدير طلب المطعم (PDF) أولاً بعد حسم جميع الاعتمادات المعلقة ثم العودة لإتمام التسوية المالية." />
+                }
+            }
+            else if (Session.Status == DailySessionStatus.Exported)
+            {
+                <div class="d-flex flex-column gap-3">
+                    @if (!canCompleteNormalNow)
+                    {
+                        <Alert Variant="AlertVariant.Warning"
+                               Title="إتمام الجلسة محظور لوجود زيادات غير محصّلة"
+                               Description="@($"يتبقى {Session.UnpaidExcessOrdersCount} طلب/طلبات بإجمالي زيادة غير محصّلة {EmployeeStatusFormatting.FormatMoney(Session.TotalOutstandingExcess, CurrencyCode)}. يجب تحصيل جميع الزيادات النقدية أولاً قبل إتمام الجلسة.")">
+                            <ActionTemplate>
+                                <Button Variant="ButtonVariant.Soft"
+                                        Size="ComponentSize.Sm"
+                                        OnClick="@(() => Navigation.NavigateTo("/admin/collections"))">
+                                    الذهاب للتحصيل النقدي
+                                </Button>
+                            </ActionTemplate>
+                        </Alert>
+                    }
+
+                    <EditForm Model="_completionForm"
+                              OnValidSubmit="RequestNormalCompletionConfirm"
+                              FormName="mf-normal-session-completion-form">
+                        <DataAnnotationsValidator />
+
+                        <div class="d-flex flex-column gap-3">
+                            <div class="row g-3 align-items-start">
+                                <div class="col-12 col-md-4">
+                                    <Input Id="settlement-delivery-fee"
+                                           Label="رسوم التوصيل"
+                                           Type="number"
+                                           InputMode="decimal"
+                                           Immediate="true"
+                                           step="0.01"
+                                           min="0"
+                                           Required="true"
+                                           Hint="أدخل 0 في حال عدم وجود رسوم توصيل."
+                                           Disabled="@(!canCompleteNormalNow || _actionGuard.IsSubmitting)"
+                                           @bind-Value="_completionForm.DeliveryFeeText" />
+                                </div>
+
+                                <div class="col-12 col-md-8">
+                                    <div class="p-3 rounded-3 d-flex flex-column gap-2"
+                                         style="background-color: var(--mf-bg-surface-subtle);">
+                                        <div class="d-flex flex-wrap justify-content-between gap-2 mf-body-sm">
+                                            <span>تقدير تكلفة الشركة النهائية (الطعام + التوصيل):</span>
+                                            <strong dir="ltr">
+                                                @(_completionForm.PreviewCompanyTotalCost is decimal compEst
+                                                    ? EmployeeStatusFormatting.FormatMoney(compEst, CurrencyCode)
+                                                    : "—")
+                                            </strong>
+                                        </div>
+                                        <div class="d-flex flex-wrap justify-content-between gap-2 mf-body-sm">
+                                            <span>تقدير الإجمالي الكلي للجلسة (الوجبات + التوصيل):</span>
+                                            <strong dir="ltr">
+                                                @(_completionForm.PreviewGrandTotal is decimal grandEst
+                                                    ? EmployeeStatusFormatting.FormatMoney(grandEst, CurrencyCode)
+                                                    : "—")
+                                            </strong>
+                                        </div>
+                                        <span class="mf-hint mb-0">
+                                            العرض أعلاه استرشادي؛ الإجماليات النهائية تُحسب وتُحفظ حصرياً من الخادم عند الإتمام.
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <Checkbox Id="settlement-receipt-confirmed"
+                                      Label="أؤكد استلام جميع الوجبات من المطعم ومطابقتها لطلب التصدير"
+                                      Required="true"
+                                      Disabled="@(!canCompleteNormalNow || _actionGuard.IsSubmitting)"
+                                      @bind-Value="_completionForm.ReceiptConfirmed" />
+
+                            <Checkbox Id="settlement-restaurant-confirmed"
+                                      Label="أؤكد إتمام التسوية المالية النهائية مع المطعم شاملةً رسوم التوصيل"
+                                      Required="true"
+                                      Disabled="@(!canCompleteNormalNow || _actionGuard.IsSubmitting)"
+                                      @bind-Value="_completionForm.RestaurantSettlementConfirmed" />
+
+                            <div class="d-flex justify-content-end">
+                                <Button Type="submit"
+                                        Variant="ButtonVariant.Primary"
+                                        Disabled="@(!canCompleteNormalNow || _actionGuard.IsSubmitting)">
+                                    @if (_actionGuard.IsSubmitting && _pendingAction == SettlementAction.CompleteNormal)
+                                    {
+                                        <Spinner Size="ComponentSize.Sm" DataIcon="inline-start" />
+                                        <span>جارٍ إتمام الجلسة...</span>
+                                    }
+                                    else
+                                    {
+                                        <span>إتمام الجلسة اليومية نهائياً</span>
+                                    }
+                                </Button>
+                            </div>
+                        </div>
+                    </EditForm>
+                </div>
+            }
+        </ChildContent>
+    </Card>
+</div>
+
+<AlertDialog Open="@_exportConfirmOpen"
+             Title="تأكيد تصدير طلب المطعم"
+             Description="سيتم توليد ملف PDF الرسمي وتحويل حالة الجلسة إلى «تم التصدير»، ولن يُسمح بعدها باعتماد طلبات جديدة لهذه الجلسة."
+             ConfirmText="تأكيد التصدير وتنزيل PDF"
+             SubmittingText="جارٍ التصدير..."
+             IsSubmitting="@(_actionGuard.IsSubmitting && _pendingAction == SettlementAction.Export)"
+             OnConfirm="ExecuteExportAsync"
+             OnCancel="() => _exportConfirmOpen = false" />
+
+<AlertDialog Open="@_normalCompleteConfirmOpen"
+             Title="تأكيد الإتمام النهائي للجلسة"
+             Description="بعد إتمام الجلسة لا يمكن تعديل الطلبات أو عكس حركات التحصيل النقدي. هل تريد المتابعة وإقفال الجلسة؟"
+             ConfirmText="تأكيد إتمام الجلسة"
+             SubmittingText="جارٍ الإتمام..."
+             IsSubmitting="@(_actionGuard.IsSubmitting && _pendingAction == SettlementAction.CompleteNormal)"
+             OnConfirm="ExecuteNormalCompletionAsync"
+             OnCancel="() => _normalCompleteConfirmOpen = false">
+    <ChildContent>
+        @if (_completionForm.PreviewGrandTotal is decimal estGrand && _completionForm.TryParseDeliveryFee(out var fee))
+        {
+            <div class="p-3 rounded-3 mf-body-sm d-flex flex-column gap-1"
+                 style="background-color: var(--mf-bg-surface-subtle);">
+                <span>رسوم التوصيل المدخلة: <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(fee, CurrencyCode)</strong></span>
+                <span>تقدير الإجمالي الكلي: <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(estGrand, CurrencyCode)</strong></span>
+            </div>
+        }
+    </ChildContent>
+</AlertDialog>
+
+<AlertDialog Open="@_zeroOrderConfirmOpen"
+             Title="تأكيد إتمام جلسة بلا طلبات"
+             Description="سيتم إقفال هذه الجلسة نهائياً بصفر طلبات مؤكدة وصفر رسوم توصيل دون تصدير طلب للمطعم."
+             ConfirmText="تأكيد الإتمام بلا طلبات"
+             SubmittingText="جارٍ الإتمام..."
+             IsSubmitting="@(_actionGuard.IsSubmitting && _pendingAction == SettlementAction.CompleteZeroOrder)"
+             OnConfirm="ExecuteZeroOrderCompletionAsync"
+             OnCancel="() => _zeroOrderConfirmOpen = false" />
+
+@code {
+    private enum SettlementAction
+    {
+        None = 0,
+        Export = 1,
+        HistoricalDownload = 2,
+        CompleteNormal = 3,
+        CompleteZeroOrder = 4
+    }
+
+    [Parameter, EditorRequired] public DailySessionDetailDto Session { get; set; } = default!;
+    [Parameter] public EventCallback<DailySessionDetailDto> OnSessionUpdated { get; set; }
+    [Parameter] public EventCallback OnRefreshRequested { get; set; }
+
+    private readonly AsyncSubmitGuard _actionGuard = new();
+
+    private DailySessionExportPreviewDto? _preview;
+    private NormalSessionCompletionFormModel _completionForm = new();
+    private int _loadedSessionId;
+    private string? _loadedRowVersion;
+
+    private bool _loadingPreview;
+    private SettlementAction _pendingAction;
+    private ApiError? _error;
+    private string? _successBanner;
+
+    private bool _exportConfirmOpen;
+    private bool _normalCompleteConfirmOpen;
+    private bool _zeroOrderConfirmOpen;
+
+    private string CurrencyCode => _preview?.CurrencyCode ?? SystemDefaults.CurrencyCode;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Session is null)
+        {
+            return;
+        }
+
+        if (_loadedSessionId != Session.Id || !string.Equals(_loadedRowVersion, Session.RowVersion, StringComparison.Ordinal))
+        {
+            _loadedSessionId = Session.Id;
+            _loadedRowVersion = Session.RowVersion;
+            _completionForm = NormalSessionCompletionFormModel.FromSession(Session, CurrencyCode);
+            await LoadPreviewAsync();
+        }
+    }
+
+    private async Task LoadPreviewAsync()
+    {
+        _loadingPreview = true;
+        try
+        {
+            var result = await SettlementApiClient.GetExportPreviewAsync(Session.Id);
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _preview = result.Value;
+                _completionForm = NormalSessionCompletionFormModel.FromSession(Session, result.Value.CurrencyCode);
+            }
+            else if (result.Error is not null)
+            {
+                _error ??= result.Error;
+            }
+        }
+        finally
+        {
+            _loadingPreview = false;
+        }
+    }
+
+    private async Task ReloadSessionAsync()
+    {
+        _error = null;
+        if (OnRefreshRequested.HasDelegate)
+        {
+            await OnRefreshRequested.InvokeAsync();
+        }
+
+        var refreshed = await DailyOrdersClient.GetSessionByIdAsync(Session.Id);
+        if (refreshed.IsSuccess && refreshed.Value is not null)
+        {
+            await NotifySessionUpdatedAsync(refreshed.Value);
+            await LoadPreviewAsync();
+        }
+        else if (refreshed.Error is not null)
+        {
+            _error = refreshed.Error;
+        }
+    }
+
+    private Task ExecuteExportAsync() => _actionGuard.TryExecuteAsync(async () =>
+    {
+        _pendingAction = SettlementAction.Export;
+        _error = null;
+        _successBanner = null;
+
+        try
+        {
+            var result = await SettlementApiClient.ExportSessionPdfAsync(
+                Session.Id,
+                DailySessionSettlementRules.CreateExportCommand(Session.RowVersion));
+
+            _exportConfirmOpen = false;
+
+            if (result.IsFailure || result.Value is null)
+            {
+                _error = result.Error;
+                return;
+            }
+
+            await FileDownloader.DownloadAsync(result.Value);
+            await ReloadSessionAsync();
+            _successBanner = $"تم تصدير طلب المطعم وتنزيل الملف ({result.Value.FileName}) بنجاح.";
+        }
+        finally
+        {
+            _pendingAction = SettlementAction.None;
+        }
+    });
+
+    private Task DownloadHistoricalPdfAsync() => _actionGuard.TryExecuteAsync(async () =>
+    {
+        _pendingAction = SettlementAction.HistoricalDownload;
+        _error = null;
+        _successBanner = null;
+
+        try
+        {
+            var result = await SettlementApiClient.DownloadExportedPdfAsync(Session.Id);
+            if (result.IsFailure || result.Value is null)
+            {
+                _error = result.Error;
+                return;
+            }
+
+            await FileDownloader.DownloadAsync(result.Value);
+            _successBanner = $"تم تنزيل نسخة PDF التاريخية ({result.Value.FileName}) بنجاح.";
+        }
+        finally
+        {
+            _pendingAction = SettlementAction.None;
+        }
+    });
+
+    private void RequestNormalCompletionConfirm()
+    {
+        _error = null;
+        _normalCompleteConfirmOpen = true;
+    }
+
+    private Task ExecuteNormalCompletionAsync() => _actionGuard.TryExecuteAsync(async () =>
+    {
+        _pendingAction = SettlementAction.CompleteNormal;
+        _error = null;
+        _successBanner = null;
+
+        try
+        {
+            var request = _completionForm.ToRequest();
+            var result = await SettlementApiClient.CompleteSessionAsync(Session.Id, request);
+
+            _normalCompleteConfirmOpen = false;
+
+            if (result.IsFailure || result.Value is null)
+            {
+                _error = result.Error;
+                return;
+            }
+
+            await NotifySessionUpdatedAsync(result.Value);
+            await LoadPreviewAsync();
+            _successBanner = $"تم إتمام الجلسة اليومية بتاريخ {result.Value.BusinessDate:yyyy-MM-dd} وتسوية الحسابات بنجاح.";
+        }
+        finally
+        {
+            _pendingAction = SettlementAction.None;
+        }
+    });
+
+    private Task ExecuteZeroOrderCompletionAsync() => _actionGuard.TryExecuteAsync(async () =>
+    {
+        _pendingAction = SettlementAction.CompleteZeroOrder;
+        _error = null;
+        _successBanner = null;
+
+        try
+        {
+            var request = DailySessionSettlementRules.CreateZeroOrderRequest(Session.RowVersion);
+            var result = await SettlementApiClient.CompleteSessionAsync(Session.Id, request);
+
+            _zeroOrderConfirmOpen = false;
+
+            if (result.IsFailure || result.Value is null)
+            {
+                _error = result.Error;
+                return;
+            }
+
+            await NotifySessionUpdatedAsync(result.Value);
+            await LoadPreviewAsync();
+            _successBanner = $"تم إتمام الجلسة بلا طلبات مؤكدة بتاريخ {result.Value.BusinessDate:yyyy-MM-dd} بنجاح.";
+        }
+        finally
+        {
+            _pendingAction = SettlementAction.None;
+        }
+    });
+
+    private Task NotifySessionUpdatedAsync(DailySessionDetailDto updated)
+    {
+        Session = updated;
+        _loadedSessionId = updated.Id;
+        _loadedRowVersion = updated.RowVersion;
+        _completionForm = NormalSessionCompletionFormModel.FromSession(updated, CurrencyCode);
+        return OnSessionUpdated.HasDelegate ? OnSessionUpdated.InvokeAsync(updated) : Task.CompletedTask;
+    }
+}

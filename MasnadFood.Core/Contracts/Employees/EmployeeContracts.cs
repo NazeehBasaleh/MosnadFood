@@ -67,7 +67,7 @@ public sealed record CreateEmployeeRequestDto(
     [param: EmailAddress, StringLength(256)] string? Email,
     [property: JsonRequired][param: DefinedEnum] Gender Gender,
     [param: RequiredNotBlank, AllowedRole] string Role,
-    [param: Required(AllowEmptyStrings = false), StringLength(128, MinimumLength = 1)] string TemporaryPassword);
+    [param: Required(AllowEmptyStrings = false), PasswordPolicy] string TemporaryPassword);
 
 public sealed record UpdateEmployeeRequestDto(
     [param: RequiredNotBlank(MaxTrimmedLength = Constants.FieldLengths.FullNameMaxLength)] string FullName,
@@ -85,4 +85,4 @@ public sealed record SetEmployeeStatusRequestDto(
     [property: JsonRequired] bool IsActive);
 
 public sealed record ResetEmployeePasswordRequestDto(
-    [param: Required(AllowEmptyStrings = false), StringLength(128, MinimumLength = 1)] string NewTemporaryPassword);
+    [param: Required(AllowEmptyStrings = false), PasswordPolicy] string NewTemporaryPassword);

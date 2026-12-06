@@ -1,0 +1,62 @@
+@namespace MosnadFood.Web.Components.UI.DataDisplay
+@using MosnadFood.Web.Components.UI.Core
+@using MosnadFood.Web.Components.UI.Feedback
+@typeparam TItem
+
+@if (IsLoading)
+{
+    <div class="mf-table-wrap p-4">
+        <div class="d-flex flex-column gap-3">
+            @for (var i = 0; i < SkeletonRows; i++)
+            {
+                <Skeleton Variant="SkeletonVariant.Heading" />
+            }
+        </div>
+    </div>
+}
+else if (Items is null || Items.Count == 0)
+{
+    @if (EmptyTemplate is not null)
+    {
+        @EmptyTemplate
+    }
+    else
+    {
+        <EmptyState Title="@EmptyTitle" Description="@EmptyDescription" />
+    }
+}
+else
+{
+    <div class="@WrapperClass">
+        <table class="mf-table" aria-label="@AriaLabel">
+            <thead>
+                <tr>
+                    @HeaderTemplate
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Items)
+                {
+                    <tr>
+                        @RowTemplate(item)
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<TItem>? Items { get; set; }
+    [Parameter, EditorRequired] public RenderFragment HeaderTemplate { get; set; } = default!;
+    [Parameter, EditorRequired] public RenderFragment<TItem> RowTemplate { get; set; } = default!;
+    [Parameter] public RenderFragment? EmptyTemplate { get; set; }
+    [Parameter] public bool IsLoading { get; set; }
+    [Parameter] public int SkeletonRows { get; set; } = 5;
+    [Parameter] public string AriaLabel { get; set; } = "جدول البيانات";
+    [Parameter] public string EmptyTitle { get; set; } = "لا توجد سجلات";
+    [Parameter] public string? EmptyDescription { get; set; }
+    [Parameter] public string? Class { get; set; }
+
+    private string WrapperClass => ComponentCss.Combine("mf-table-wrap", Class);
+}

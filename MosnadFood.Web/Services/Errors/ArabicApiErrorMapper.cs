@@ -78,7 +78,7 @@ public static class ArabicApiErrorMapper
                 false),
             [ApiErrorCodeCatalog.AuthWeakPassword] = (
                 ApiErrorCategory.Validation,
-                "كلمة المرور الجديدة لا تستوفي متطلبات الأمان المعتمدة.",
+                "كلمة المرور الجديدة لا تستوفي الشروط المطلوبة (7 إلى 128 خانة، وبدون حروف أو أرقام عربية).",
                 false),
             [ApiErrorCodeCatalog.RateLimitExceeded] = (
                 ApiErrorCategory.RateLimited,
@@ -237,6 +237,14 @@ public static class ArabicApiErrorMapper
             [ApiErrorCodeCatalog.SessionCompletionBlockedUnpaidExcess] = (
                 ApiErrorCategory.DomainRule,
                 "لا يمكن إكمال الجلسة اليومية لوجود مبالغ زيادة غير محصّلة على الموظفين.",
+                false),
+            [ApiErrorCodeCatalog.ImageInvalidFormat] = (
+                ApiErrorCategory.Validation,
+                "صيغة الصورة غير صالحة أو الملف تالف. يُسمح فقط بصور JPEG وPNG وWebP.",
+                false),
+            [ApiErrorCodeCatalog.ImageTooLarge] = (
+                ApiErrorCategory.Validation,
+                "حجم الصورة يتجاوز الحد الأقصى المسموح به (5 ميجابايت).",
                 false)
         };
 

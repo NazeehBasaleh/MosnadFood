@@ -1,0 +1,147 @@
+@page "/admin/orders/{OrderId:int}"
+@using System.Globalization
+@using MasnadFood.Core.Contracts.Orders
+@using MasnadFood.Core.Enums
+@using MosnadFood.Web.Services.Admin
+@using MosnadFood.Web.Services.Employee
+@using MosnadFood.Web.Services.Errors
+@inject IAdminDailyOrdersApiClient DailyOrdersClient
+@inject NavigationManager Navigation
+
+<PageTitle>تفاصيل الطلب #@OrderId — مسند فود</PageTitle>
+
+<div class="d-flex flex-column gap-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <h1 class="mf-h2 mb-1">تفاصيل الطلب الإداري #@OrderId</h1>
+            @if (_order is not null)
+            {
+                <p class="mf-body-sm mb-0">
+                    الموظف: <strong>@_order.EmployeeFullNameSnapshot</strong>
+                    · حالة الجلسة: @AdminOrderFormatting.DescribeDailySessionStatus(_order.SessionStatus).LabelAr
+                </p>
+            }
+        </div>
+
+        <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="@(() => Navigation.NavigateTo("/admin/sessions"))">
+            العودة لقائمة الطلبات
+        </Button>
+    </div>
+
+    @if (_error is not null)
+    {
+        <Alert Variant="AlertVariant.Danger"
+               Title="تعذّر تحميل تفاصيل الطلب"
+               Description="@_error.UserMessageAr" />
+    }
+    else if (_isLoading)
+    {
+        <Card Title="جارٍ التحميل...">
+            <Skeleton Variant="SkeletonVariant.Rect" />
+        </Card>
+    }
+    else if (_order is not null)
+    {
+        <OrderSummary Order="@_order" Title="التوزيع المالي المعتمد للطلب" />
+
+        <Card FlushBody="true" Title="أصناف الطلب">
+            <ChildContent>
+                <div class="p-3 p-md-4">
+                    <DataTable TItem="OrderItemDto"
+                               Items="@_order.Items"
+                               AriaLabel="أصناف الطلب الإداري">
+                        <HeaderTemplate>
+                            <th>الصنف</th>
+                            <th>سعر الوحدة</th>
+                            <th>الكمية</th>
+                            <th class="text-end">الإجمالي</th>
+                        </HeaderTemplate>
+                        <RowTemplate Context="item">
+                            <td>
+                                <div class="d-flex flex-column">
+                                    <span class="fw-semibold">@item.FoodItemNameSnapshot</span>
+                                    <span class="mf-body-sm">@item.UnitSnapshot</span>
+                                </div>
+                            </td>
+                            <td dir="ltr">@EmployeeStatusFormatting.FormatMoney(item.UnitPriceSnapshot, _order.FinancialSummary.CurrencyCode)</td>
+                            <td>@item.Quantity</td>
+                            <td class="text-end" dir="ltr">
+                                <strong>@EmployeeStatusFormatting.FormatMoney(item.LineTotal, _order.FinancialSummary.CurrencyCode)</strong>
+                            </td>
+                        </RowTemplate>
+                    </DataTable>
+                </div>
+            </ChildContent>
+        </Card>
+
+        <Card Title="سجل الاعتمادات التاريخي للطلب">
+            @if (_order.ApprovalHistory.Count == 0)
+            {
+                <p class="mf-body-sm mb-0">لا توجد قرارات اعتماد أو رفض مسجلة لهذا الطلب.</p>
+            }
+            else
+            {
+                <div class="d-flex flex-column gap-3">
+                    @foreach (var h in _order.ApprovalHistory.OrderByDescending(a => a.DecisionAtUtc))
+                    {
+                        var decMeta = AdminOrderFormatting.DescribeApprovalDecision(h.Decision);
+                        <div class="p-3 rounded-3 d-flex flex-column gap-1"
+                             style="background-color: var(--mf-bg-surface-subtle);">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <span class="fw-semibold">
+                                    المراجعة #@h.OrderRevision — المراجع: @h.ReviewedByFullName
+                                </span>
+                                <div class="d-flex flex-wrap gap-1">
+                                    @if (h.ReviewedByUserId == _order.EmployeeUserId)
+                                    {
+                                        <Badge Variant="BadgeVariant.Preparing">موافقة ذاتية</Badge>
+                                    }
+                                    <Badge Variant="@decMeta.Badge">@decMeta.LabelAr</Badge>
+                                </div>
+                            </div>
+                            <span class="mf-body-sm" dir="ltr">
+                                @h.DecisionAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+                                · الإجمالي: @EmployeeStatusFormatting.FormatMoney(h.OrderTotalSnapshot, _order.FinancialSummary.CurrencyCode)
+                                · الزيادة: @EmployeeStatusFormatting.FormatMoney(h.ExcessAmountSnapshot, _order.FinancialSummary.CurrencyCode)
+                            </span>
+                            @if (!string.IsNullOrWhiteSpace(h.DecisionNote))
+                            {
+                                <p class="mf-body-sm mb-0">@h.DecisionNote</p>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </Card>
+    }
+</div>
+
+@code {
+    [Parameter] public int OrderId { get; set; }
+
+    private OrderDetailDto? _order;
+    private bool _isLoading = true;
+    private ApiError? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _isLoading = true;
+        _error = null;
+
+        try
+        {
+            var result = await DailyOrdersClient.GetOrderByIdAsync(OrderId);
+            if (result.IsFailure || result.Value is null)
+            {
+                _error = result.Error;
+                return;
+            }
+
+            _order = result.Value;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}

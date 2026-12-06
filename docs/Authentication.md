@@ -5,9 +5,9 @@
 
 ## 2. Identity Security Defaults (`IdentitySecurity`)
 Configured via strongly typed `IdentitySecurityOptions` (`ValidateDataAnnotations().ValidateOnStart()`) in [JwtOptions.cs](file:///c:/Users/nazee/Documents/GitHub/Masnad%20Food/MasnadFood.Api/Infrastructure/Security/JwtOptions.cs):
-- **Minimum Password Length:** `8` characters (`RequiredLength = 8`).
-- **Maximum Accepted Input Length:** `128` characters (`PasswordMaxLength = 128`, aligned with `AuthContracts.cs`).
-- **Complexity Defaults:** Requires digits (`RequireDigit = true`), lowercase (`RequireLowercase = true`), uppercase (`RequireUppercase = true`), non-alphanumeric (`RequireNonAlphanumeric = true`), and at least `4` unique characters (`RequiredUniqueChars = 4`).
+- **Minimum Password Length:** `7` characters (`RequiredLength = 7`).
+- **Maximum Accepted Input Length:** `128` characters (`PasswordMaxLength = 128`, aligned with `PasswordPolicyAttribute` across Core/Api/Web).
+- **Simplified Character Policy:** `RequiredUniqueChars = 1`, `RequireDigit = false`, `RequireLowercase = false`, `RequireUppercase = false`, `RequireNonAlphanumeric = false`. Numeric-only ASCII passwords (e.g., `1234567`) are permitted; Arabic letters and Arabic-Indic / Extended Arabic-Indic digits (`٠-٩`, `۰-۹`) are rejected via `ArabicPasswordValidator` and `[PasswordPolicy]` across employee creation, password reset, password change, and `bootstrap-admin`.
 - **Verification Invariant:** Passwords are **never trimmed or altered** prior to `UserManager.CheckPasswordAsync` or `ChangePasswordAsync`.
 - **Account Lockout:** Enabled for all accounts (`MaxFailedAccessAttempts = 5`, `DefaultLockoutSeconds = 900` = 15 minutes). Failed access counters reset upon successful login.
 

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="شعار مسند فود">
+  <defs>
+    <linearGradient id="mfGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#830E3C" />
+      <stop offset="52%" stop-color="#E71467" />
+      <stop offset="100%" stop-color="#EC136E" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#mfGrad)" />
+  <circle cx="256" cy="256" r="154" fill="none" stroke="#FFFFFF" stroke-width="26" stroke-opacity="0.95" />
+  <text x="256" y="292" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, Arial, sans-serif" font-size="152" font-weight="700">MF</text>
+</svg>

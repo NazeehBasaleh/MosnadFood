@@ -1,0 +1,79 @@
+@namespace MosnadFood.Web.Components.UI.Forms
+@using MosnadFood.Web.Components.UI.Core
+@inherits FieldControlBase<string?>
+
+<div class="@FieldContainerClass"
+     data-invalid="@(EffectiveInvalid ? "true" : null)"
+     data-disabled="@(Disabled ? "true" : null)">
+    @if (!string.IsNullOrWhiteSpace(Label))
+    {
+        <label class="mf-label" for="@FieldId">
+            @Label
+            @if (Required)
+            {
+                <span class="mf-hint--error" aria-hidden="true"> *</span>
+            }
+        </label>
+    }
+
+    @if (Immediate)
+    {
+        <textarea id="@FieldId"
+                  class="@TextareaClass"
+                  rows="@Rows"
+                  maxlength="@MaxLength"
+                  placeholder="@Placeholder"
+                  disabled="@Disabled"
+                  readonly="@ReadOnly"
+                  required="@Required"
+                  aria-invalid="@(EffectiveInvalid ? "true" : null)"
+                  aria-describedby="@AriaDescribedBy"
+                  @oninput="HandleInputAsync"
+                  @attributes="ForwardedAttributes">@Value</textarea>
+    }
+    else
+    {
+        <textarea id="@FieldId"
+                  class="@TextareaClass"
+                  rows="@Rows"
+                  maxlength="@MaxLength"
+                  placeholder="@Placeholder"
+                  disabled="@Disabled"
+                  readonly="@ReadOnly"
+                  required="@Required"
+                  aria-invalid="@(EffectiveInvalid ? "true" : null)"
+                  aria-describedby="@AriaDescribedBy"
+                  @onchange="HandleInputAsync"
+                  @attributes="ForwardedAttributes">@Value</textarea>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(Hint))
+    {
+        <div id="@HintId" class="mf-hint">@Hint</div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(EffectiveErrorMessage))
+    {
+        <div id="@ErrorId" class="mf-hint mf-hint--error" role="alert">@EffectiveErrorMessage</div>
+    }
+</div>
+
+@code {
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public int Rows { get; set; } = 3;
+    [Parameter] public int? MaxLength { get; set; }
+    [Parameter] public bool ReadOnly { get; set; }
+    [Parameter] public bool Immediate { get; set; }
+
+    private string FieldContainerClass => ComponentCss.Combine(
+        "mf-field",
+        Class,
+        ComponentCss.ExtractClass(AdditionalAttributes));
+
+    private string TextareaClass => ComponentCss.Combine(
+        "mf-textarea",
+        EffectiveInvalid ? "is-invalid" : null);
+
+    private Task HandleInputAsync(ChangeEventArgs args) =>
+        SetCurrentValueAsync(args.Value?.ToString());
+}

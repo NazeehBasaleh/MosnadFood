@@ -1,0 +1,461 @@
+@page "/admin/approvals"
+@using System.Globalization
+@using MasnadFood.Core.Contracts.Approvals
+@using MasnadFood.Core.Contracts.Common
+@using MasnadFood.Core.Enums
+@using MosnadFood.Web.Services.Admin
+@using MosnadFood.Web.Services.Api
+@using MosnadFood.Web.Services.Employee
+@using MosnadFood.Web.Services.Errors
+@inject IApprovalsApiClient ApprovalsApiClient
+@inject NavigationManager Navigation
+
+<PageTitle>طلبات الاعتماد — مسند فود</PageTitle>
+
+<div class="d-flex flex-column gap-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div>
+            <h1 class="mf-h2 mb-1">اعتماد الطلبات المتجاوزة للميزانية</h1>
+            <p class="mf-body-sm mb-0">مراجعة واعتماد أو رفض طلبات الزيادة؛ يظل الاعتماد متاحاً بعد وقت إغلاق الجلسة قبل التصدير.</p>
+        </div>
+
+        <Button Variant="ButtonVariant.Outline" OnClick="RefreshActiveTabAsync" Disabled="@_isLoading">
+            تحديث القائمة
+        </Button>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2" role="tablist" aria-label="تبويبات الاعتماد">
+        <button type="button"
+                role="tab"
+                aria-selected="@(_activeTab == ApprovalTab.Pending ? "true" : "false")"
+                class="@($"mf-pill {(_activeTab == ApprovalTab.Pending ? "is-active" : null)}")"
+                @onclick="() => SwitchTabAsync(ApprovalTab.Pending)">
+            <span>بانتظار الاعتماد</span>
+            @if (_pendingPaged is not null)
+            {
+                <Badge Variant="BadgeVariant.Neutral">@_pendingPaged.TotalCount</Badge>
+            }
+        </button>
+
+        <button type="button"
+                role="tab"
+                aria-selected="@(_activeTab == ApprovalTab.History ? "true" : "false")"
+                class="@($"mf-pill {(_activeTab == ApprovalTab.History ? "is-active" : null)}")"
+                @onclick="() => SwitchTabAsync(ApprovalTab.History)">
+            <span>سجل الاعتمادات التاريخي</span>
+        </button>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_successBanner))
+    {
+        <Alert Variant="AlertVariant.Success"
+               Dismissible="true"
+               OnDismiss="() => _successBanner = null"
+               Title="تم تسجيل القرار"
+               Description="@_successBanner" />
+    }
+
+    @if (_pageError is not null)
+    {
+        <Alert Variant="@(_pageError.IsConcurrencyConflict ? AlertVariant.Warning : AlertVariant.Danger)"
+               Title="تعذّر تنفيذ العملية"
+               Description="@_pageError.UserMessageAr">
+            <ActionTemplate>
+                @if (_pageError.IsConcurrencyConflict || _pageError.IsRetryable)
+                {
+                    <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="RefreshActiveTabAsync">
+                        تحديث البيانات
+                    </Button>
+                }
+            </ActionTemplate>
+        </Alert>
+    }
+
+    @if (_activeTab == ApprovalTab.Pending)
+    {
+        <Card Title="تصفية قائمة الانتظار">
+            <div class="row g-3 align-items-end">
+                <div class="col-12 col-md-4">
+                    <Input Id="pending-date" Label="تاريخ الجلسة" Type="date" @bind-Value="_pendingDateText" />
+                </div>
+                <div class="col-12 col-md-5">
+                    <Checkbox Id="pending-self-only"
+                              Label="إظهار الموافقات الذاتية فقط"
+                              Value="@_pendingSelfOnly"
+                              ValueChanged="OnPendingSelfOnlyChangedAsync" />
+                </div>
+                <div class="col-12 col-md-3">
+                    <Button Variant="ButtonVariant.Primary" Block="true" OnClick="LoadPendingAsync">
+                        تطبيق
+                    </Button>
+                </div>
+            </div>
+        </Card>
+
+        @if (_isLoading)
+        {
+            <Card Title="جارٍ تحميل طلبات الانتظار...">
+                <Skeleton Variant="SkeletonVariant.Rect" />
+            </Card>
+        }
+        else if (_pendingPaged is null || _pendingPaged.Items.Count == 0)
+        {
+            <EmptyState Title="لا توجد طلبات بانتظار الاعتماد"
+                        Description="جميع الطلبات المتجاوزة للميزانية تمت مراجعتها أو لا توجد طلبات معلقة حالياً." />
+        }
+        else
+        {
+            <div class="d-flex flex-column gap-3">
+                @foreach (var item in _pendingPaged.Items)
+                {
+                    var sMeta = AdminOrderFormatting.DescribeDailySessionStatus(item.SessionStatus);
+                    <Card Title="@($"{item.EmployeeFullNameSnapshot} — طلب #{item.OrderId}")"
+                          Description="@($"التاريخ: {item.BusinessDate:yyyy-MM-dd} · المراجعة #{item.OrderRevision}")">
+                        <HeaderActions>
+                            <div class="d-flex flex-wrap gap-1">
+                                @if (item.IsSelfApproval)
+                                {
+                                    <Badge Variant="BadgeVariant.Preparing">موافقة ذاتية</Badge>
+                                }
+                                <Badge Variant="@sMeta.Badge">الجلسة: @sMeta.LabelAr</Badge>
+                            </div>
+                        </HeaderActions>
+                        <ChildContent>
+                            <div class="d-flex flex-column gap-3">
+                                @if (item.SessionStatus == DailySessionStatus.Closed)
+                                {
+                                    <Alert Variant="AlertVariant.Info"
+                                           Title="جلسة مغلقة (بعد وقت الإغلاق)"
+                                           Description="أُغلقت نافذة الطلبات لهذا اليوم؛ لا يزال اعتماد أو رفض هذا الطلب متاحاً قبل التصدير للمطعم." />
+                                }
+
+                                <div class="row g-2 text-center p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                    <div class="col-4">
+                                        <div class="mf-body-sm">إجمالي الطلب</div>
+                                        <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(item.OrderTotal)</strong>
+                                    </div>
+                                    <div class="col-4">
+                                        <div class="mf-body-sm">حصة الشركة</div>
+                                        <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(item.CompanyShare)</strong>
+                                    </div>
+                                    <div class="col-4">
+                                        <div class="mf-body-sm">زيادة الموظف</div>
+                                        <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(item.ProjectedEmployeeShare)</strong>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex flex-wrap gap-2">
+                                    @foreach (var line in item.Items)
+                                    {
+                                        <Badge Variant="BadgeVariant.Neutral">
+                                            @($"{line.FoodItemNameSnapshot} × {line.Quantity}")
+                                        </Badge>
+                                    }
+                                </div>
+                            </div>
+                        </ChildContent>
+                        <FooterTemplate>
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 w-100">
+                                <Button Variant="ButtonVariant.Ghost"
+                                        Size="ComponentSize.Sm"
+                                        OnClick="@(() => Navigation.NavigateTo($"/admin/orders/{item.OrderId}"))">
+                                    عرض تفاصيل الطلب
+                                </Button>
+
+                                <div class="d-flex flex-wrap gap-2">
+                                    <Button Variant="ButtonVariant.Danger"
+                                            Size="ComponentSize.Sm"
+                                            OnClick="@(() => OpenDecisionDialog(item, isApprove: false))">
+                                        رفض الطلب
+                                    </Button>
+                                    <Button Variant="ButtonVariant.Primary"
+                                            Size="ComponentSize.Sm"
+                                            OnClick="@(() => OpenDecisionDialog(item, isApprove: true))">
+                                        اعتماد الطلب
+                                    </Button>
+                                </div>
+                            </div>
+                        </FooterTemplate>
+                    </Card>
+                }
+            </div>
+
+            <Pagination Page="@_pendingPaged.Page"
+                        PageSize="@_pendingPaged.PageSize"
+                        TotalCount="@_pendingPaged.TotalCount"
+                        TotalPages="@_pendingPaged.TotalPages"
+                        OnPageChanged="ChangePendingPageAsync" />
+        }
+    }
+    else
+    {
+        <Card Title="تصفية سجل الاعتمادات">
+            <div class="row g-3 align-items-end">
+                <div class="col-6 col-md-3">
+                    <Input Id="history-date" Label="التاريخ" Type="date" @bind-Value="_historyDateText" />
+                </div>
+                <div class="col-6 col-md-3">
+                    <Select TValue="string"
+                            Id="history-decision"
+                            Label="القرار"
+                            Value="@_historyDecisionFilter"
+                            ValueChanged="OnHistoryDecisionChangedAsync">
+                        <option value="">الكل</option>
+                        <option value="@ApprovalDecision.Approved">معتمد</option>
+                        <option value="@ApprovalDecision.Rejected">مرفوض</option>
+                    </Select>
+                </div>
+                <div class="col-12 col-md-4">
+                    <Checkbox Id="history-self-only"
+                              Label="الموافقات الذاتية فقط"
+                              Value="@_historySelfOnly"
+                              ValueChanged="OnHistorySelfOnlyChangedAsync" />
+                </div>
+                <div class="col-12 col-md-2">
+                    <Button Variant="ButtonVariant.Primary" Block="true" OnClick="LoadHistoryAsync">عرض</Button>
+                </div>
+            </div>
+        </Card>
+
+        <Card FlushBody="true"
+              Title="سجل القرارات التاريخي"
+              Description="@(_historyPaged is null ? "جاري التحميل..." : $"إجمالي القرارات: {_historyPaged.TotalCount}")">
+            <ChildContent>
+                <div class="p-3 p-md-4">
+                    <DataTable TItem="OrderApprovalHistoryDto"
+                               Items="@_historyPaged?.Items"
+                               IsLoading="@_isLoading"
+                               AriaLabel="سجل الاعتمادات التاريخي"
+                               EmptyTitle="لا توجد سجلات اعتماد"
+                               EmptyDescription="لم تسجل قرارات مطابقة لمعايير التصفية الحالية.">
+                        <HeaderTemplate>
+                            <th>الطلب / الموظف</th>
+                            <th>المراجع</th>
+                            <th>القرار</th>
+                            <th>المبالغ</th>
+                            <th>الملاحظة</th>
+                            <th>التاريخ</th>
+                        </HeaderTemplate>
+                        <RowTemplate Context="h">
+                            @{
+                                var dec = AdminOrderFormatting.DescribeApprovalDecision(h.Decision);
+                            }
+                            <td>
+                                <div class="d-flex flex-column">
+                                    <a class="mf-link fw-semibold" href="@($"/admin/orders/{h.OrderId}")">
+                                        #@h.OrderId — @h.EmployeeFullNameSnapshot
+                                    </a>
+                                    <span class="mf-body-sm">مراجعة #@h.OrderRevision · @h.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="d-flex flex-wrap align-items-center gap-1">
+                                    <span>@h.ReviewedByFullName</span>
+                                    @if (h.IsSelfApproval)
+                                    {
+                                        <Badge Variant="BadgeVariant.Preparing">موافقة ذاتية</Badge>
+                                    }
+                                </div>
+                            </td>
+                            <td><Badge Variant="@dec.Badge">@dec.LabelAr</Badge></td>
+                            <td>
+                                <div class="d-flex flex-column mf-body-sm" dir="ltr">
+                                    <span>إجمالي: @EmployeeStatusFormatting.FormatMoney(h.OrderTotalSnapshot)</span>
+                                    <span>زيادة: @EmployeeStatusFormatting.FormatMoney(h.ExcessAmountSnapshot)</span>
+                                </div>
+                            </td>
+                            <td>@(string.IsNullOrWhiteSpace(h.DecisionNote) ? "—" : h.DecisionNote)</td>
+                            <td dir="ltr">@h.DecisionAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
+                        </RowTemplate>
+                    </DataTable>
+
+                    @if (_historyPaged is not null)
+                    {
+                        <Pagination Page="@_historyPaged.Page"
+                                    PageSize="@_historyPaged.PageSize"
+                                    TotalCount="@_historyPaged.TotalCount"
+                                    TotalPages="@_historyPaged.TotalPages"
+                                    Disabled="@_isLoading"
+                                    OnPageChanged="ChangeHistoryPageAsync" />
+                    }
+                </div>
+            </ChildContent>
+        </Card>
+    }
+</div>
+
+<ApprovalDecisionDialog Open="@_decisionDialogOpen"
+                        Model="@_decisionModel"
+                        IsSubmitting="@_decisionGuard.IsSubmitting"
+                        ApiError="@_dialogError"
+                        OnConfirm="SubmitDecisionAsync"
+                        OnCancel="() => _decisionDialogOpen = false"
+                        OnRefreshAfterConflict="HandleConflictRefreshAsync" />
+
+@code {
+    private enum ApprovalTab { Pending = 0, History = 1 }
+
+    private readonly AsyncSubmitGuard _decisionGuard = new();
+    private ApprovalTab _activeTab = ApprovalTab.Pending;
+    private PagedResponseDto<PendingApprovalOrderDto>? _pendingPaged;
+    private PagedResponseDto<OrderApprovalHistoryDto>? _historyPaged;
+
+    private bool _isLoading = true;
+    private ApiError? _pageError;
+    private ApiError? _dialogError;
+    private string? _successBanner;
+
+    private string? _pendingDateText;
+    private bool _pendingSelfOnly;
+    private int _pendingPage = 1;
+
+    private string? _historyDateText;
+    private string? _historyDecisionFilter;
+    private bool _historySelfOnly;
+    private int _historyPage = 1;
+
+    private bool _decisionDialogOpen;
+    private ApprovalDecisionFormModel _decisionModel = new();
+
+    protected override Task OnInitializedAsync() => LoadPendingAsync();
+
+    private Task RefreshActiveTabAsync() =>
+        _activeTab == ApprovalTab.Pending ? LoadPendingAsync() : LoadHistoryAsync();
+
+    private Task SwitchTabAsync(ApprovalTab tab)
+    {
+        _activeTab = tab;
+        _pageError = null;
+        return RefreshActiveTabAsync();
+    }
+
+    private async Task LoadPendingAsync()
+    {
+        _isLoading = true;
+        _pageError = null;
+
+        try
+        {
+            DateOnly? date = DateOnly.TryParse(_pendingDateText, CultureInfo.InvariantCulture, out var d) ? d : null;
+            var res = await ApprovalsApiClient.GetPendingAsync(new PendingApprovalsQueryDto(
+                BusinessDate: date,
+                IsSelfApprovalOnly: _pendingSelfOnly ? true : null,
+                Page: _pendingPage,
+                PageSize: 15));
+
+            if (res.IsFailure || res.Value is null)
+            {
+                _pageError = res.Error;
+                return;
+            }
+
+            _pendingPaged = res.Value;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task LoadHistoryAsync()
+    {
+        _isLoading = true;
+        _pageError = null;
+
+        try
+        {
+            DateOnly? date = DateOnly.TryParse(_historyDateText, CultureInfo.InvariantCulture, out var d) ? d : null;
+            ApprovalDecision? decision = Enum.TryParse<ApprovalDecision>(_historyDecisionFilter, out var dec) ? dec : null;
+
+            var res = await ApprovalsApiClient.GetHistoryAsync(new ApprovalHistoryQueryDto(
+                BusinessDate: date,
+                Decision: decision,
+                IsSelfApprovalOnly: _historySelfOnly ? true : null,
+                Page: _historyPage,
+                PageSize: 15));
+
+            if (res.IsFailure || res.Value is null)
+            {
+                _pageError = res.Error;
+                return;
+            }
+
+            _historyPaged = res.Value;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OpenDecisionDialog(PendingApprovalOrderDto item, bool isApprove)
+    {
+        _dialogError = null;
+        _decisionModel = ApprovalDecisionFormModel.FromPending(item, isApprove);
+        _decisionDialogOpen = true;
+    }
+
+    private Task SubmitDecisionAsync() => _decisionGuard.TryExecuteAsync(async () =>
+    {
+        _dialogError = null;
+        _successBanner = null;
+
+        var request = _decisionModel.ToRequest();
+        var result = _decisionModel.IsApprove
+            ? await ApprovalsApiClient.ApproveAsync(_decisionModel.OrderId, request)
+            : await ApprovalsApiClient.RejectAsync(_decisionModel.OrderId, request);
+
+        if (result.IsFailure || result.Value is null)
+        {
+            _dialogError = result.Error;
+            return;
+        }
+
+        _decisionDialogOpen = false;
+        _successBanner = _decisionModel.IsApprove
+            ? $"تم اعتماد الطلب #{_decisionModel.OrderId} ({_decisionModel.EmployeeName}) بنجاح."
+            : $"تم رفض الطلب #{_decisionModel.OrderId} ({_decisionModel.EmployeeName}).";
+
+        await LoadPendingAsync();
+    });
+
+    private async Task HandleConflictRefreshAsync()
+    {
+        _decisionDialogOpen = false;
+        _dialogError = null;
+        await LoadPendingAsync();
+    }
+
+    private Task OnPendingSelfOnlyChangedAsync(bool val)
+    {
+        _pendingSelfOnly = val;
+        _pendingPage = 1;
+        return LoadPendingAsync();
+    }
+
+    private Task ChangePendingPageAsync(int page)
+    {
+        _pendingPage = page;
+        return LoadPendingAsync();
+    }
+
+    private Task OnHistoryDecisionChangedAsync(string? val)
+    {
+        _historyDecisionFilter = val;
+        _historyPage = 1;
+        return LoadHistoryAsync();
+    }
+
+    private Task OnHistorySelfOnlyChangedAsync(bool val)
+    {
+        _historySelfOnly = val;
+        _historyPage = 1;
+        return LoadHistoryAsync();
+    }
+
+    private Task ChangeHistoryPageAsync(int page)
+    {
+        _historyPage = page;
+        return LoadHistoryAsync();
+    }
+}

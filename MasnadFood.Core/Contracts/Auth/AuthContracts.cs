@@ -27,7 +27,7 @@ public sealed record LoginResponseDto(
 
 public sealed record ChangePasswordRequestDto(
     [param: Required(AllowEmptyStrings = false), StringLength(128, MinimumLength = 1)] string CurrentPassword,
-    [param: Required(AllowEmptyStrings = false), StringLength(128, MinimumLength = 1)] string NewPassword,
+    [param: Required(AllowEmptyStrings = false), PasswordPolicy] string NewPassword,
     [param: Required(AllowEmptyStrings = false), StringLength(128, MinimumLength = 1)] string ConfirmNewPassword)
     : IValidatableObject
 {

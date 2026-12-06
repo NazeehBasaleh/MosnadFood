@@ -1,5 +1,240 @@
 @page "/employee"
 @page "/employee/today"
+@using System.Globalization
+@using MasnadFood.Core.Contracts.DailySessions
+@using MasnadFood.Core.Contracts.Orders
+@using MasnadFood.Core.Enums
+@using MosnadFood.Web.Services.Employee
+@using MosnadFood.Web.Services.Errors
+@implements IAsyncDisposable
+@inject IEmployeeOrderingApiClient OrderingApiClient
+@inject EmployeeCartState CartState
+@inject NavigationManager Navigation
+
 <PageTitle>غداء اليوم — مسند فود</PageTitle>
-<h1>غداء اليوم</h1>
-<p>ستتوفر قائمة الوجبات والطلب الشخصي في مرحلة لاحقة.</p>
+
+<div class="d-flex flex-column gap-4">
+    @if (_error is not null)
+    {
+        <Alert Variant="AlertVariant.Danger"
+               Title="تعذّر تحميل بيانات الجلسة"
+               Description="@_error.UserMessageAr">
+            <ActionTemplate>
+                @if (_error.IsRetryable)
+                {
+                    <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="LoadAsync">
+                        إعادة المحاولة
+                    </Button>
+                }
+            </ActionTemplate>
+        </Alert>
+    }
+
+    @if (_isLoading)
+    {
+        <Card Title="جارٍ تحميل جلسة اليوم...">
+            <div class="d-flex flex-column gap-3">
+                <Skeleton Variant="SkeletonVariant.Heading" Width="50%" />
+                <Skeleton Variant="SkeletonVariant.Text" Lines="3" />
+                <Skeleton Variant="SkeletonVariant.Rect" />
+            </div>
+        </Card>
+    }
+    else if (CartState.Session is { } session)
+    {
+        var meta = EmployeeStatusFormatting.DescribeSession(session);
+
+        <Card Title="@($"جلسة الغداء — {session.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}")"
+              Description="@(string.IsNullOrWhiteSpace(session.RestaurantName) ? "لم يُحدد المطعم بعد" : $"المطعم: {session.RestaurantName}")">
+            <HeaderActions>
+                <Badge Variant="@meta.Badge">@meta.LabelAr</Badge>
+            </HeaderActions>
+            <ChildContent>
+                <div class="d-flex flex-column gap-3">
+                    <p class="mf-body-sm mb-0">@meta.HintAr</p>
+
+                    <div class="row g-3 align-items-center">
+                        <div class="col-12 col-sm-6">
+                            <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                <div class="mf-body-sm">نافذة الطلب (@session.TimeZoneId)</div>
+                                <div class="fw-semibold" dir="ltr">
+                                    @(session.OpeningTime?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "--:--")
+                                    –
+                                    @(session.ClosingTime?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "--:--")
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-sm-6">
+                            <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                <div class="mf-body-sm">الوقت المتبقي لإغلاق الطلب</div>
+                                <div class="mf-countdown" dir="ltr" aria-live="polite">
+                                    @EmployeeStatusFormatting.FormatCountdown(_remainingSeconds)
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    @if (session.CanOrder)
+                    {
+                        <div class="d-flex flex-wrap gap-2">
+                            <Button Variant="ButtonVariant.Primary" OnClick="@(() => Navigation.NavigateTo("/employee/menu"))">
+                                تصفح قائمة الطعام
+                            </Button>
+
+                            @if (CartState.TotalItemCount > 0 || CartState.TodayOrder?.Order is not null)
+                            {
+                                <Button Variant="ButtonVariant.Outline" OnClick="@(() => Navigation.NavigateTo("/employee/cart"))">
+                                    السلة ومراجعة الطلب (@CartState.TotalItemCount)
+                                </Button>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <Alert Variant="@(session.OperationalStatus == SessionOperationalStatus.EmployeeNotEligible ? AlertVariant.Danger : AlertVariant.Warning)"
+                               Title="@meta.LabelAr"
+                               Description="@meta.HintAr" />
+                    }
+                </div>
+            </ChildContent>
+        </Card>
+
+        @if (session.IsSystemConfigured && session.BasicBudget.HasValue)
+        {
+            <BudgetCard BasicBudget="@session.BasicBudget.Value"
+                        AllowedExcess="@(session.AllowedBudgetExcess ?? 0m)"
+                        CurrentTotal="@(CartState.TodayOrder?.Order?.FinancialSummary.OrderTotal ?? CartState.GetEstimate().EstimatedTotal)"
+                        CurrencyCode="@session.CurrencyCode"
+                        Description="تُحتسب القيم النهائية واعتماد الزيادة من الخادم عند تقديم الطلب." />
+        }
+
+        @if (CartState.TodayOrder?.Order is { } order)
+        {
+            <OrderSummary Order="@order" Title="حالة طلبك اليوم" />
+
+            @if (order.Status == OrderStatus.Rejected && order.ApprovalHistory.Count > 0)
+            {
+                var latestDecision = order.ApprovalHistory.OrderByDescending(a => a.DecisionAtUtc).First();
+                <Alert Variant="AlertVariant.Danger"
+                       Title="ملاحظة مراجعة المسؤول"
+                       Description="@(string.IsNullOrWhiteSpace(latestDecision.DecisionNote) ? "تم رفض الطلب الزائد عن الميزانية. يمكنك تعديله وإعادة إرساله قبل الإغلاق." : latestDecision.DecisionNote)" />
+            }
+
+            <div class="d-flex flex-wrap gap-2">
+                @if (CartState.TodayOrder.CanEditDraft || CartState.TodayOrder.CanReviseAndSubmit || CartState.TodayOrder.CanSubmit)
+                {
+                    <Button Variant="ButtonVariant.Primary" OnClick="@(() => Navigation.NavigateTo("/employee/cart"))">
+                        تعديل أو مراجعة طلب اليوم
+                    </Button>
+                }
+                <Button Variant="ButtonVariant.Outline" OnClick="@(() => Navigation.NavigateTo($"/employee/orders/{order.Id}"))">
+                    عرض تفاصيل الطلب
+                </Button>
+            </div>
+        }
+        else if (session.CanOrder)
+        {
+            <EmptyState Title="لم تقم بإنشاء طلب لليوم بعد"
+                        Description="اختر وجبتك من القائمة المتاحة قبل انتهاء وقت استقبال الطلبات.">
+                <ActionTemplate>
+                    <Button Variant="ButtonVariant.Primary" OnClick="@(() => Navigation.NavigateTo("/employee/menu"))">
+                        ابدأ الطلب الآن
+                    </Button>
+                </ActionTemplate>
+            </EmptyState>
+        }
+    }
+</div>
+
+@code {
+    private bool _isLoading = true;
+    private ApiError? _error;
+    private int _remainingSeconds;
+    private CancellationTokenSource? _timerCts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        StartCountdownLoop();
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        _error = null;
+
+        try
+        {
+            var sessionResult = await OrderingApiClient.GetCurrentSessionAsync();
+            if (sessionResult.IsFailure || sessionResult.Value is null)
+            {
+                _error = sessionResult.Error;
+                return;
+            }
+
+            var session = sessionResult.Value;
+            MyTodayOrderDto? todayOrder = null;
+
+            if (session.IsCurrentUserEligible || session.MyOrderId.HasValue)
+            {
+                var todayResult = await OrderingApiClient.GetMyTodayAsync();
+                if (todayResult.IsSuccess)
+                {
+                    todayOrder = todayResult.Value;
+                }
+            }
+
+            var menuResult = session.CanOrder
+                ? await OrderingApiClient.GetActiveMenuAsync()
+                : null;
+
+            CartState.ApplyServerSnapshot(session, todayOrder, menuResult?.Value);
+            _remainingSeconds = CartState.GetLiveRemainingSecondsToClose();
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void StartCountdownLoop()
+    {
+        _timerCts?.Cancel();
+        _timerCts?.Dispose();
+        _timerCts = new CancellationTokenSource();
+        _ = RunTimerAsync(_timerCts.Token);
+    }
+
+    private async Task RunTimerAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                var next = CartState.GetLiveRemainingSecondsToClose();
+                if (next != _remainingSeconds)
+                {
+                    _remainingSeconds = next;
+                    await InvokeAsync(StateHasChanged);
+                }
+
+                if (_remainingSeconds <= 0)
+                {
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _timerCts?.Cancel();
+        _timerCts?.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}

@@ -63,6 +63,8 @@ public static class ApiErrorCodeCatalog
     public const string PdfGenerationFailed = "PDF_GENERATION_FAILED";
     public const string InvalidCompletionMode = "INVALID_COMPLETION_MODE";
     public const string SessionCompletionBlockedUnpaidExcess = "SESSION_COMPLETION_BLOCKED_UNPAID_EXCESS";
+    public const string ImageInvalidFormat = "IMAGE_INVALID_FORMAT";
+    public const string ImageTooLarge = "IMAGE_TOO_LARGE";
 
     // Frontend transport / contract failure codes
     public const string ClientNetworkError = "CLIENT_NETWORK_ERROR";

@@ -1,0 +1,100 @@
+@using MosnadFood.Web.Services.Admin
+@using MosnadFood.Web.Services.Employee
+@using MosnadFood.Web.Services.Errors
+
+<Dialog Open="@Open"
+        Title="@(Model.IsApprove ? $"اعتماد الطلب الزائد #{Model.OrderId}" : $"رفض الطلب الزائد #{Model.OrderId}")"
+        Description="@($"الموظف: {Model.EmployeeName} · المراجعة #{Model.OrderRevision}")"
+        Size="ComponentSize.Md"
+        CloseDisabled="@IsSubmitting"
+        CloseOnBackdrop="@(!IsSubmitting)"
+        OnClose="OnCancel">
+    <ChildContent>
+        <div class="d-flex flex-column gap-3">
+            @if (Model.IsSelfApproval)
+            {
+                <Alert Variant="AlertVariant.Warning"
+                       Title="موافقة ذاتية (Self-Approval)"
+                       Description="أنت تراجع طلبك الشخصي المتجاوز للميزانية. يسمح النظام بذلك مع توثيقه صراحةً كموافقة ذاتية في سجل التدقيق والتقارير." />
+            }
+
+            @if (ApiError is not null)
+            {
+                <Alert Variant="@(ApiError.IsConcurrencyConflict ? AlertVariant.Warning : AlertVariant.Danger)"
+                       Title="@(ApiError.IsConcurrencyConflict ? "تغيّرت بيانات أو إصدار الطلب" : "تعذّر تسجيل القرار")"
+                       Description="@ApiError.UserMessageAr">
+                    <ActionTemplate>
+                        @if (ApiError.IsConcurrencyConflict)
+                        {
+                            <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="OnRefreshAfterConflict">
+                                تحديث القائمة
+                            </Button>
+                        }
+                    </ActionTemplate>
+                </Alert>
+            }
+
+            <div class="row g-2 text-center p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                <div class="col-4">
+                    <div class="mf-body-sm">إجمالي الطلب</div>
+                    <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(Model.OrderTotal)</strong>
+                </div>
+                <div class="col-4">
+                    <div class="mf-body-sm">حصة الشركة</div>
+                    <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(Model.CompanyShare)</strong>
+                </div>
+                <div class="col-4">
+                    <div class="mf-body-sm">زيادة الموظف</div>
+                    <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(Model.ProjectedEmployeeShare)</strong>
+                </div>
+            </div>
+
+            <EditForm id="@FormId" Model="Model" OnValidSubmit="HandleSubmitAsync" FormName="mf-approval-decision-form">
+                <DataAnnotationsValidator />
+
+                <Textarea Id="approval-decision-note"
+                          Label="ملاحظة القرار (اختياري)"
+                          Placeholder="@(Model.IsApprove ? "أدخل ملاحظة للاعتماد (اختياري)..." : "اذكر سبب الرفض لمساعدة الموظف (اختياري)...")"
+                          Hint="بحد أقصى 500 حرف."
+                          MaxLength="500"
+                          Disabled="@IsSubmitting"
+                          @bind-Value="Model.DecisionNote" />
+            </EditForm>
+        </div>
+    </ChildContent>
+    <FooterTemplate>
+        <Button Variant="ButtonVariant.Outline" Disabled="@IsSubmitting" OnClick="OnCancel">
+            إلغاء
+        </Button>
+
+        <Button Type="submit"
+                form="@FormId"
+                Variant="@(Model.IsApprove ? ButtonVariant.Primary : ButtonVariant.Danger)"
+                Disabled="@IsSubmitting">
+            @if (IsSubmitting)
+            {
+                <Spinner Size="ComponentSize.Sm" DataIcon="inline-start" />
+                <span>جارٍ تسجيل القرار...</span>
+            }
+            else
+            {
+                <span>@(Model.IsApprove ? "تأكيد الاعتماد" : "تأكيد الرفض")</span>
+            }
+        </Button>
+    </FooterTemplate>
+</Dialog>
+
+@code {
+    private const string FormId = "mf-approval-decision-form-el";
+
+    [Parameter] public bool Open { get; set; }
+    [Parameter, EditorRequired] public ApprovalDecisionFormModel Model { get; set; } = new();
+    [Parameter] public bool IsSubmitting { get; set; }
+    [Parameter] public ApiError? ApiError { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public EventCallback OnRefreshAfterConflict { get; set; }
+
+    private Task HandleSubmitAsync() =>
+        OnConfirm.HasDelegate ? OnConfirm.InvokeAsync() : Task.CompletedTask;
+}

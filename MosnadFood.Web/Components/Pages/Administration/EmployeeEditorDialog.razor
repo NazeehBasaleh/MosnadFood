@@ -1,0 +1,172 @@
+@using MasnadFood.Core.Constants
+@using MasnadFood.Core.Contracts.Employees
+@using MasnadFood.Core.Enums
+@using MosnadFood.Web.Services.Admin
+@using MosnadFood.Web.Services.Api
+@using MosnadFood.Web.Services.Errors
+
+<Dialog Open="@Open"
+        Title="@(Model.IsEdit ? "تعديل بيانات الموظف" : "إضافة موظف جديد")"
+        Description="@(Model.IsEdit ? "تحديث البيانات الشخصية والدور الوظيفي." : "ينشئ حساباً نشطاً بكلمة مرور مؤقتة يلزم تغييرها عند أول دخول.")"
+        Size="ComponentSize.Md"
+        CloseDisabled="@IsSubmitting"
+        CloseOnBackdrop="@(!IsSubmitting)"
+        OnClose="OnCancel">
+    <ChildContent>
+        <div class="d-flex flex-column gap-3">
+            @if (!Model.IsEdit)
+            {
+                <Alert Variant="AlertVariant.Info"
+                       Title="حساب بكلمة مرور مؤقتة"
+                       Description="يُطلب من الموظف تعيين كلمة مرور دائمة فور تسجيل دخوله الأول، ويُمنح أهلية الطلب لنفس اليوم إذا كانت الجلسة مفتوحة." />
+            }
+            else if (IsEditingSelfAdminWarning)
+            {
+                <Alert Variant="AlertVariant.Warning"
+                       Title="تنبيه حماية آخر مسؤول نشط"
+                       Description="يرجى التأكد من وجود مسؤول نشط آخر قبل تخفيض صلاحية أي مسؤول إلى موظف." />
+            }
+
+            @if (ApiError is not null)
+            {
+                <Alert Variant="AlertVariant.Danger"
+                       Title="تعذّر حفظ الحساب"
+                       Description="@ApiError.UserMessageAr">
+                    <ChildContent>
+                        @if (ApiError.SafeFieldErrors.Count > 0)
+                        {
+                            <ul class="mb-0 mt-1 ps-3">
+                                @foreach (var item in ApiError.SafeFieldErrors.SelectMany(pair => pair.Value))
+                                {
+                                    <li>@item</li>
+                                }
+                            </ul>
+                        }
+                    </ChildContent>
+                </Alert>
+            }
+
+            <EditForm id="@FormId" Model="Model" OnValidSubmit="HandleValidSubmitAsync" FormName="mf-employee-editor-form">
+                <DataAnnotationsValidator />
+
+                <div class="row g-3">
+                    <div class="col-12 col-md-6">
+                        <Input Id="emp-full-name"
+                               Label="الاسم الكامل"
+                               Required="true"
+                               Immediate="true"
+                               Placeholder="مثال: أحمد علي محمد"
+                               Disabled="@IsSubmitting"
+                               @bind-Value="Model.FullName" />
+                    </div>
+
+                    <div class="col-12 col-md-6">
+                        <Input Id="emp-username"
+                               Label="اسم المستخدم"
+                               Required="true"
+                               Immediate="true"
+                               Placeholder="مثال: ahmad.ali"
+                               Disabled="@IsSubmitting"
+                               @bind-Value="Model.UserName" />
+                    </div>
+
+                    <div class="col-12 col-md-6">
+                        <Input Id="emp-phone"
+                               Label="رقم الهاتف"
+                               Type="tel"
+                               Required="true"
+                               Immediate="true"
+                               Placeholder="777000111"
+                               Disabled="@IsSubmitting"
+                               @bind-Value="Model.PhoneNumber" />
+                    </div>
+
+                    <div class="col-12 col-md-6">
+                        <Input Id="emp-email"
+                               Label="البريد الإلكتروني (اختياري)"
+                               Type="email"
+                               Immediate="true"
+                               Placeholder="name@company.com"
+                               Disabled="@IsSubmitting"
+                               @bind-Value="Model.Email" />
+                    </div>
+
+                    <div class="col-12 col-md-6">
+                        <Select TValue="Gender"
+                                Id="emp-gender"
+                                Label="الجنس"
+                                Required="true"
+                                Disabled="@IsSubmitting"
+                                @bind-Value="Model.Gender">
+                            <option value="@Gender.Male">ذكر</option>
+                            <option value="@Gender.Female">أنثى</option>
+                        </Select>
+                    </div>
+
+                    <div class="col-12 col-md-6">
+                        <Select TValue="string"
+                                Id="emp-role"
+                                Label="الدور الوظيفي"
+                                Required="true"
+                                Disabled="@IsSubmitting"
+                                @bind-Value="Model.Role">
+                            <option value="@RoleNames.Employee">موظف (Employee)</option>
+                            <option value="@RoleNames.Admin">مسؤول نظام (Admin)</option>
+                        </Select>
+                    </div>
+
+                    @if (!Model.IsEdit)
+                    {
+                        <div class="col-12">
+                            <PasswordInput Id="emp-temp-password"
+                                           Label="كلمة المرور المؤقتة"
+                                           Required="true"
+                                           AutoComplete="new-password"
+                                           Placeholder="7 خانات على الأقل (مثل أرقام أو أحرف إنجليزية)"
+                                           Hint="تُسلَّم للموظف للدخول الأول ثم يُلزم بتغييرها فوراً، بدون حروف أو أرقام عربية."
+                                           Disabled="@IsSubmitting"
+                                           @bind-Value="Model.TemporaryPassword" />
+                        </div>
+                    }
+                </div>
+            </EditForm>
+        </div>
+    </ChildContent>
+    <FooterTemplate>
+        <Button Variant="ButtonVariant.Outline" Disabled="@IsSubmitting" OnClick="OnCancel">
+            إلغاء
+        </Button>
+
+        <Button Type="submit" form="@FormId" Variant="ButtonVariant.Primary" Disabled="@IsSubmitting">
+            @if (IsSubmitting)
+            {
+                <Spinner Size="ComponentSize.Sm" DataIcon="inline-start" />
+                <span>جارٍ الحفظ...</span>
+            }
+            else
+            {
+                <span>@(Model.IsEdit ? "حفظ التعديلات" : "إنشاء الحساب")</span>
+            }
+        </Button>
+    </FooterTemplate>
+</Dialog>
+
+@code {
+    private const string FormId = "mf-employee-editor-form-el";
+
+    [Parameter] public bool Open { get; set; }
+    [Parameter, EditorRequired] public EmployeeEditorModel Model { get; set; } = new();
+    [Parameter] public string? OriginalRole { get; set; }
+    [Parameter] public bool IsSubmitting { get; set; }
+    [Parameter] public ApiError? ApiError { get; set; }
+    [Parameter] public EventCallback OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private bool IsEditingSelfAdminWarning =>
+        Model.IsEdit &&
+        string.Equals(OriginalRole, RoleNames.Admin, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(Model.Role, RoleNames.Employee, StringComparison.OrdinalIgnoreCase);
+
+    private Task HandleValidSubmitAsync() =>
+        OnSave.HasDelegate ? OnSave.InvokeAsync() : Task.CompletedTask;
+}

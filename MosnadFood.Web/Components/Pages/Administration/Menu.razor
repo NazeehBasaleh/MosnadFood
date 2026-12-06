@@ -1,0 +1,893 @@
+@page "/admin/menu"
+@using System.Globalization
+@using MasnadFood.Core.Contracts.Common
+@using MasnadFood.Core.Contracts.Menu
+@using MosnadFood.Web.Services.Admin
+@using MosnadFood.Web.Services.Api
+@using MosnadFood.Web.Services.Errors
+@inject IFoodCategoriesApiClient CategoriesApiClient
+@inject IFoodItemsApiClient ItemsApiClient
+
+<PageTitle>إدارة قائمة الطعام — مسند فود</PageTitle>
+
+<div class="d-flex flex-column gap-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div>
+            <h1 class="mf-h2 mb-1">إدارة قائمة الطعام</h1>
+            <p class="mf-body-sm mb-0">إدارة التصنيفات، الأصناف، الأسعار، التوفر المؤقت، والأرشفة مع حماية الأسعار التاريخية.</p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <Button Variant="ButtonVariant.Outline" OnClick="OpenCreateCategoryDialog">
+                إضافة تصنيف
+            </Button>
+            <Button Variant="ButtonVariant.Primary"
+                    Disabled="@(_categories.Count == 0)"
+                    OnClick="OpenCreateItemDialog">
+                إضافة صنف جديد
+            </Button>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex flex-wrap gap-2" role="tablist" aria-label="أقسام إدارة القائمة">
+            <button type="button"
+                    role="tab"
+                    aria-selected="@(_activeTab == MenuTab.Items ? "true" : "false")"
+                    class="@($"mf-pill {(_activeTab == MenuTab.Items ? "is-active" : null)}")"
+                    @onclick="() => _activeTab = MenuTab.Items">
+                <span>أصناف الطعام</span>
+                @if (_itemsPaged is not null)
+                {
+                    <Badge Variant="BadgeVariant.Neutral">@_itemsPaged.TotalCount</Badge>
+                }
+            </button>
+
+            <button type="button"
+                    role="tab"
+                    aria-selected="@(_activeTab == MenuTab.Categories ? "true" : "false")"
+                    class="@($"mf-pill {(_activeTab == MenuTab.Categories ? "is-active" : null)}")"
+                    @onclick="() => _activeTab = MenuTab.Categories">
+                <span>التصنيفات</span>
+                <Badge Variant="BadgeVariant.Neutral">@_categories.Count</Badge>
+            </button>
+
+            @if (_activeMenuCount > 0)
+            {
+                <Badge Variant="BadgeVariant.Open">الأصناف المتاحة حالياً للموظفين: @_activeMenuCount</Badge>
+            }
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_successBanner))
+    {
+        <Alert Variant="AlertVariant.Success"
+               Dismissible="true"
+               OnDismiss="() => _successBanner = null"
+               Title="تم الحفظ بنجاح"
+               Description="@_successBanner" />
+    }
+
+    @if (_pageError is not null)
+    {
+        <Alert Variant="@(_pageError.IsConcurrencyConflict ? AlertVariant.Warning : AlertVariant.Danger)"
+               Title="@(_pageError.IsConcurrencyConflict ? "تعارض تحديث متزامن (RowVersion)" : "تعذّر إتمام العملية")"
+               Description="@_pageError.UserMessageAr">
+            <ActionTemplate>
+                @if (_pageError.IsRetryable || _pageError.IsConcurrencyConflict)
+                {
+                    <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="RefreshAllAsync">
+                        تحديث البيانات
+                    </Button>
+                }
+            </ActionTemplate>
+        </Alert>
+    }
+
+    @if (_activeTab == MenuTab.Items)
+    {
+        <Card Title="البحث وتصفية الأصناف"
+              Description="التمييز بين الصنف غير المتوفر مؤقتاً والصنف المؤرشف نهائياً">
+            <div class="row g-3 align-items-end">
+                <div class="col-12 col-lg-4">
+                    <SearchField Label="بحث"
+                                 Placeholder="ابحث باسم الصنف..."
+                                 Disabled="@_loadingItems"
+                                 @bind-Value="_filters.Search"
+                                 OnSearch="ApplyItemFiltersAsync" />
+                </div>
+
+                <div class="col-6 col-md-4 col-lg-3">
+                    <Select TValue="string"
+                            Id="menu-filter-category"
+                            Label="التصنيف"
+                            Disabled="@_loadingItems"
+                            Value="@_filters.CategoryIdFilter"
+                            ValueChanged="OnCategoryFilterChangedAsync">
+                        <option value="">جميع التصنيفات</option>
+                        @foreach (var cat in _categories)
+                        {
+                            <option value="@cat.Id">@cat.Name @(!cat.IsActive ? "(معطّل)" : "")</option>
+                        }
+                    </Select>
+                </div>
+
+                <div class="col-6 col-md-4 col-lg-2">
+                    <Select TValue="string"
+                            Id="menu-filter-availability"
+                            Label="التوفر"
+                            Disabled="@_loadingItems"
+                            Value="@_filters.AvailabilityFilter"
+                            ValueChanged="OnAvailabilityFilterChangedAsync">
+                        <option value="">الكل</option>
+                        <option value="true">متاح</option>
+                        <option value="false">غير متوفر</option>
+                    </Select>
+                </div>
+
+                <div class="col-12 col-md-4 col-lg-3 d-flex align-items-center justify-content-between gap-2">
+                    <Checkbox Id="menu-filter-archived"
+                              Label="إظهار المؤرشفة"
+                              Disabled="@_loadingItems"
+                              Value="@_filters.IncludeArchived"
+                              ValueChanged="OnIncludeArchivedChangedAsync" />
+
+                    <Button Variant="ButtonVariant.Primary"
+                            Size="ComponentSize.Sm"
+                            Disabled="@_loadingItems"
+                            OnClick="ApplyItemFiltersAsync">
+                        بحث
+                    </Button>
+                </div>
+            </div>
+        </Card>
+
+        <Card FlushBody="true"
+              Title="قائمة الأصناف"
+              Description="@(_itemsPaged is null ? "جاري التحميل..." : $"عدد النتائج: {_itemsPaged.TotalCount}")">
+            <ChildContent>
+                <div class="p-3 p-md-4">
+                    <DataTable TItem="FoodItemDto"
+                               Items="@_itemsPaged?.Items"
+                               IsLoading="@_loadingItems"
+                               AriaLabel="جدول أصناف الطعام"
+                               EmptyTitle="لا توجد أصناف مطابقة"
+                               EmptyDescription="أضف تصنيفاً ثم أضف أصناف الطعام لتظهر هنا وفي قائمة الموظفين.">
+                        <HeaderTemplate>
+                            <th>الصنف</th>
+                            <th>التصنيف</th>
+                            <th>السعر</th>
+                            <th>الحالة</th>
+                            <th class="text-end">الإجراءات</th>
+                        </HeaderTemplate>
+                        <RowTemplate Context="item">
+                            <td>
+                                <div class="d-flex align-items-center gap-3">
+                                    <MenuImage ImageUrl="@item.ImageUrl" Alt="@item.Name" Compact="true" />
+                                    <div class="d-flex flex-column">
+                                        <span class="fw-semibold">@item.Name</span>
+                                        <span class="mf-body-sm">الوحدة: @item.Unit</span>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="d-flex flex-wrap align-items-center gap-1">
+                                    <span>@item.FoodCategoryName</span>
+                                    @if (!item.IsCategoryActive)
+                                    {
+                                        <Badge Variant="BadgeVariant.Neutral">تصنيف معطّل</Badge>
+                                    }
+                                </div>
+                            </td>
+                            <td>
+                                <strong dir="ltr">@($"{item.Price:N0} YER")</strong>
+                            </td>
+                            <td>
+                                @if (item.IsArchived)
+                                {
+                                    <Badge Variant="BadgeVariant.Closed">مؤرشف نهائياً</Badge>
+                                }
+                                else if (item.IsAvailable)
+                                {
+                                    <Badge Variant="BadgeVariant.Open">متاح</Badge>
+                                }
+                                else
+                                {
+                                    <Badge Variant="BadgeVariant.Preparing">غير متوفر مؤقتاً</Badge>
+                                }
+                            </td>
+                            <td>
+                                @if (item.IsArchived)
+                                {
+                                    <div class="d-flex justify-content-end">
+                                        <span class="mf-body-sm">مؤرشف (للقراءة فقط)</span>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="d-flex flex-wrap justify-content-end gap-1">
+                                        <Button Variant="ButtonVariant.Outline"
+                                                Size="ComponentSize.Sm"
+                                                Disabled="@_rowBusy"
+                                                OnClick="@(() => OpenDetailsDialogAsync(item.Id))">
+                                            التفاصيل
+                                        </Button>
+
+                                        <Button Variant="ButtonVariant.Soft"
+                                                Size="ComponentSize.Sm"
+                                                Disabled="@_rowBusy"
+                                                OnClick="@(() => OpenPriceDialogAsync(item.Id))">
+                                            السعر
+                                        </Button>
+
+                                        <Button Variant="@(item.IsAvailable ? ButtonVariant.Ghost : ButtonVariant.Outline)"
+                                                Size="ComponentSize.Sm"
+                                                Disabled="@_rowBusy"
+                                                OnClick="@(() => PromptItemAvailability(item))">
+                                            @(item.IsAvailable ? "إيقاف مؤقت" : "تفعيل")
+                                        </Button>
+
+                                        <Button Variant="ButtonVariant.Danger"
+                                                Size="ComponentSize.Sm"
+                                                Disabled="@_rowBusy"
+                                                OnClick="@(() => PromptItemArchive(item))">
+                                            أرشفة
+                                        </Button>
+                                    </div>
+                                }
+                            </td>
+                        </RowTemplate>
+                    </DataTable>
+
+                    @if (_itemsPaged is not null)
+                    {
+                        <Pagination Page="@_itemsPaged.Page"
+                                    PageSize="@_itemsPaged.PageSize"
+                                    TotalCount="@_itemsPaged.TotalCount"
+                                    TotalPages="@_itemsPaged.TotalPages"
+                                    Disabled="@_loadingItems"
+                                    OnPageChanged="ChangeItemPageAsync" />
+                    }
+                </div>
+            </ChildContent>
+        </Card>
+    }
+    else
+    {
+        <Card FlushBody="true"
+              Title="تصنيفات الطعام"
+              Description="التحكم في ظهور التصنيفات ضمن قائمة الموظفين دون المساس بالطلبات التاريخية">
+            <ChildContent>
+                <div class="p-3 p-md-4">
+                    <DataTable TItem="FoodCategoryDto"
+                               Items="@_categories"
+                               IsLoading="@_loadingCategories"
+                               AriaLabel="جدول تصنيفات الطعام"
+                               EmptyTitle="لا توجد تصنيفات بعد"
+                               EmptyDescription="ابدأ بإضافة أول تصنيف طعام لتنظيم أصناف القائمة.">
+                        <HeaderTemplate>
+                            <th>التصنيف</th>
+                            <th>الحالة</th>
+                            <th>آخر تحديث</th>
+                            <th class="text-end">الإجراءات</th>
+                        </HeaderTemplate>
+                        <RowTemplate Context="cat">
+                            <td>
+                                <div class="d-flex align-items-center gap-3">
+                                    <MenuImage ImageUrl="@cat.ImageUrl" Alt="@cat.Name" Compact="true" />
+                                    <span class="fw-semibold">@cat.Name</span>
+                                </div>
+                            </td>
+                            <td>
+                                <Badge Variant="@(cat.IsActive ? BadgeVariant.Open : BadgeVariant.Closed)">
+                                    @(cat.IsActive ? "نشط" : "معطّل")
+                                </Badge>
+                            </td>
+                            <td>@cat.UpdatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
+                            <td>
+                                <div class="d-flex flex-wrap justify-content-end gap-1">
+                                    <Button Variant="ButtonVariant.Outline"
+                                            Size="ComponentSize.Sm"
+                                            OnClick="@(() => OpenEditCategoryDialog(cat))">
+                                        تعديل
+                                    </Button>
+
+                                    <Button Variant="@(cat.IsActive ? ButtonVariant.Danger : ButtonVariant.Soft)"
+                                            Size="ComponentSize.Sm"
+                                            OnClick="@(() => PromptCategoryStatus(cat))">
+                                        @(cat.IsActive ? "تعطيل" : "تفعيل")
+                                    </Button>
+                                </div>
+                            </td>
+                        </RowTemplate>
+                    </DataTable>
+                </div>
+            </ChildContent>
+        </Card>
+    }
+</div>
+
+<FoodCategoryDialog Open="@_categoryDialogOpen"
+                    Model="@_categoryModel"
+                    IsSubmitting="@_mutationGuard.IsSubmitting"
+                    IsUploadingImage="@_imageBusy"
+                    ImageUploadProgress="@_imageUploadProgress"
+                    ApiError="@_dialogError"
+                    OnSave="SaveCategoryAsync"
+                    OnCancel="() => _categoryDialogOpen = false"
+                    OnUploadImage="UploadCategoryImageAsync"
+                    OnRemoveImage="RemoveCategoryImageAsync" />
+
+<FoodItemCreateDialog Open="@_createItemOpen"
+                      Model="@_createItemModel"
+                      Categories="@_categories"
+                      IsSubmitting="@_mutationGuard.IsSubmitting"
+                      ImageUploadProgress="@_imageUploadProgress"
+                      ApiError="@_dialogError"
+                      OnSave="CreateItemAsync"
+                      OnCancel="() => _createItemOpen = false" />
+
+<FoodItemDetailsDialog Open="@_detailsDialogOpen"
+                       Model="@_detailsModel"
+                       Categories="@_categories"
+                       IsSubmitting="@_mutationGuard.IsSubmitting"
+                       IsUploadingImage="@_imageBusy"
+                       ImageUploadProgress="@_imageUploadProgress"
+                       ApiError="@_dialogError"
+                       OnSave="SaveItemDetailsAsync"
+                       OnCancel="() => _detailsDialogOpen = false"
+                       OnUploadImage="UploadItemImageAsync"
+                       OnRemoveImage="RemoveItemImageAsync" />
+
+<FoodItemPriceDialog Open="@_priceDialogOpen"
+                     Model="@_priceModel"
+                     IsSubmitting="@_mutationGuard.IsSubmitting"
+                     ApiError="@_dialogError"
+                     OnSave="SaveItemPriceAsync"
+                     OnCancel="() => _priceDialogOpen = false" />
+
+<AlertDialog Open="@(_categoryStatusTarget is not null)"
+             Title="@(_categoryStatusTarget?.IsActive == true ? "تأكيد تعطيل التصنيف" : "تأكيد تفعيل التصنيف")"
+             Description="@BuildCategoryStatusPrompt()"
+             ConfirmText="@(_categoryStatusTarget?.IsActive == true ? "تعطيل التصنيف" : "تفعيل التصنيف")"
+             ConfirmVariant="@(_categoryStatusTarget?.IsActive == true ? ButtonVariant.Danger : ButtonVariant.Primary)"
+             IsSubmitting="@_mutationGuard.IsSubmitting"
+             OnConfirm="ConfirmCategoryStatusAsync"
+             OnCancel="() => _categoryStatusTarget = null" />
+
+<AlertDialog Open="@(_availabilityTarget is not null)"
+             Title="@(_availabilityTarget?.IsAvailable == true ? "تأكيد إيقاف الصنف مؤقتاً" : "تأكيد إتاحة الصنف")"
+             Description="@BuildAvailabilityPrompt()"
+             ConfirmText="@(_availabilityTarget?.IsAvailable == true ? "إيقاف مؤقت" : "إتاحة الصنف")"
+             ConfirmVariant="@(_availabilityTarget?.IsAvailable == true ? ButtonVariant.Danger : ButtonVariant.Primary)"
+             IsSubmitting="@_mutationGuard.IsSubmitting"
+             OnConfirm="ConfirmItemAvailabilityAsync"
+             OnCancel="() => _availabilityTarget = null" />
+
+<AlertDialog Open="@(_archiveTarget is not null)"
+             Title="تأكيد الأرشفة النهائية للصنف"
+             Description="@BuildArchivePrompt()"
+             ConfirmText="أرشفة نهائية"
+             ConfirmVariant="ButtonVariant.Danger"
+             IsSubmitting="@_mutationGuard.IsSubmitting"
+             OnConfirm="ConfirmItemArchiveAsync"
+             OnCancel="() => _archiveTarget = null" />
+
+@code {
+    private enum MenuTab { Items = 0, Categories = 1 }
+
+    private readonly FoodItemFilterState _filters = new();
+    private readonly AsyncSubmitGuard _mutationGuard = new();
+
+    private MenuTab _activeTab = MenuTab.Items;
+    private IReadOnlyList<FoodCategoryDto> _categories = [];
+    private PagedResponseDto<FoodItemDto>? _itemsPaged;
+    private int _activeMenuCount;
+
+    private bool _loadingCategories = true;
+    private bool _loadingItems = true;
+    private bool _rowBusy;
+    private bool _imageBusy;
+    private int _imageUploadProgress;
+    private ApiError? _pageError;
+    private ApiError? _dialogError;
+    private string? _successBanner;
+
+    private bool _categoryDialogOpen;
+    private FoodCategoryEditorModel _categoryModel = FoodCategoryEditorModel.CreateNew();
+
+    private bool _createItemOpen;
+    private FoodItemCreateModel _createItemModel = new();
+
+    private bool _detailsDialogOpen;
+    private FoodItemDetailsEditModel _detailsModel = new();
+
+    private bool _priceDialogOpen;
+    private FoodItemPriceModel _priceModel = new();
+
+    private FoodCategoryDto? _categoryStatusTarget;
+    private FoodItemDto? _availabilityTarget;
+    private FoodItemDto? _archiveTarget;
+
+    protected override Task OnInitializedAsync() => RefreshAllAsync();
+
+    private async Task RefreshAllAsync()
+    {
+        _pageError = null;
+        await Task.WhenAll(LoadCategoriesAsync(), LoadItemsAsync(), LoadActiveMenuSummaryAsync());
+    }
+
+    private async Task LoadCategoriesAsync()
+    {
+        _loadingCategories = true;
+        try
+        {
+            var result = await CategoriesApiClient.GetAllAsync(includeInactive: true);
+            if (result.IsFailure || result.Value is null)
+            {
+                _pageError ??= result.Error;
+                return;
+            }
+
+            _categories = result.Value;
+        }
+        finally
+        {
+            _loadingCategories = false;
+        }
+    }
+
+    private async Task LoadItemsAsync()
+    {
+        _loadingItems = true;
+        try
+        {
+            var result = await ItemsApiClient.GetPagedAsync(_filters.ToQueryDto());
+            if (result.IsFailure || result.Value is null)
+            {
+                _pageError ??= result.Error;
+                return;
+            }
+
+            _itemsPaged = result.Value;
+        }
+        finally
+        {
+            _loadingItems = false;
+        }
+    }
+
+    private async Task LoadActiveMenuSummaryAsync()
+    {
+        var result = await ItemsApiClient.GetActiveMenuAsync();
+        if (result.IsSuccess && result.Value is not null)
+        {
+            _activeMenuCount = result.Value.Categories.Sum(c => c.Items.Count);
+        }
+    }
+
+    private Task ApplyItemFiltersAsync()
+    {
+        _filters.Page = PaginationDefaults.DefaultPage;
+        return LoadItemsAsync();
+    }
+
+    private Task OnCategoryFilterChangedAsync(string? value)
+    {
+        _filters.CategoryIdFilter = value;
+        return ApplyItemFiltersAsync();
+    }
+
+    private Task OnAvailabilityFilterChangedAsync(string? value)
+    {
+        _filters.AvailabilityFilter = value;
+        return ApplyItemFiltersAsync();
+    }
+
+    private Task OnIncludeArchivedChangedAsync(bool includeArchived)
+    {
+        _filters.IncludeArchived = includeArchived;
+        return ApplyItemFiltersAsync();
+    }
+
+    private Task ChangeItemPageAsync(int page)
+    {
+        _filters.Page = page;
+        return LoadItemsAsync();
+    }
+
+    private void OpenCreateCategoryDialog()
+    {
+        _dialogError = null;
+        _categoryModel = FoodCategoryEditorModel.CreateNew();
+        _categoryDialogOpen = true;
+    }
+
+    private void OpenEditCategoryDialog(FoodCategoryDto cat)
+    {
+        _dialogError = null;
+        _categoryModel = FoodCategoryEditorModel.FromDto(cat);
+        _categoryDialogOpen = true;
+    }
+
+    private Task SaveCategoryAsync() => _mutationGuard.TryExecuteAsync(async () =>
+    {
+        _dialogError = null;
+        _successBanner = null;
+
+        if (_categoryModel.IsEdit && _categoryModel.CategoryId.HasValue)
+        {
+            var result = await CategoriesApiClient.UpdateAsync(_categoryModel.CategoryId.Value, _categoryModel.ToUpdateRequest());
+            if (result.IsFailure || result.Value is null)
+            {
+                _dialogError = result.Error;
+                return;
+            }
+
+            _categoryDialogOpen = false;
+            _successBanner = $"تم تحديث تصنيف «{result.Value.Name}».";
+        }
+        else
+        {
+            var result = await CategoriesApiClient.CreateAsync(_categoryModel.ToCreateRequest());
+            if (result.IsFailure || result.Value is null)
+            {
+                _dialogError = result.Error;
+                return;
+            }
+
+            if (_categoryModel.PendingImage is { } pendingCatImg)
+            {
+                _imageUploadProgress = 55;
+                var imgRes = await CategoriesApiClient.UploadImageAsync(result.Value.Id, pendingCatImg);
+                _imageUploadProgress = 100;
+                if (imgRes.IsFailure)
+                {
+                    _categoryDialogOpen = false;
+                    _pageError = imgRes.Error;
+                    _successBanner = $"تم إنشاء تصنيف «{result.Value.Name}»، لكن تعذّر رفع صورته.";
+                    await RefreshAllAsync();
+                    return;
+                }
+            }
+
+            _categoryDialogOpen = false;
+            _successBanner = $"تمت إضافة تصنيف «{result.Value.Name}».";
+        }
+
+        _imageUploadProgress = 0;
+        await RefreshAllAsync();
+    });
+
+    private void OpenCreateItemDialog()
+    {
+        _dialogError = null;
+        _createItemModel = new FoodItemCreateModel
+        {
+            FoodCategoryId = _categories.FirstOrDefault(c => c.IsActive)?.Id
+                ?? _categories.FirstOrDefault()?.Id ?? 0
+        };
+        _createItemOpen = true;
+    }
+
+    private Task CreateItemAsync() => _mutationGuard.TryExecuteAsync(async () =>
+    {
+        _dialogError = null;
+        _successBanner = null;
+
+        var result = await ItemsApiClient.CreateAsync(_createItemModel.ToRequest());
+        if (result.IsFailure || result.Value is null)
+        {
+            _dialogError = result.Error;
+            return;
+        }
+
+        if (_createItemModel.PendingImage is { } pendingItemImg)
+        {
+            _imageUploadProgress = 55;
+            var imgRes = await ItemsApiClient.UploadImageAsync(result.Value.Id, result.Value.RowVersion, pendingItemImg);
+            _imageUploadProgress = 100;
+            if (imgRes.IsFailure)
+            {
+                _createItemOpen = false;
+                _pageError = imgRes.Error;
+                _successBanner = $"تمت إضافة الصنف «{result.Value.Name}»، لكن تعذّر رفع صورته.";
+                _imageUploadProgress = 0;
+                await RefreshAllAsync();
+                return;
+            }
+        }
+
+        _imageUploadProgress = 0;
+        _createItemOpen = false;
+        _successBanner = $"تمت إضافة الصنف «{result.Value.Name}» بنجاح.";
+        await RefreshAllAsync();
+    });
+
+    private async Task OpenDetailsDialogAsync(int itemId)
+    {
+        _rowBusy = true;
+        _dialogError = null;
+        _pageError = null;
+
+        try
+        {
+            var detail = await ItemsApiClient.GetByIdAsync(itemId);
+            if (detail.IsFailure || detail.Value is null)
+            {
+                _pageError = detail.Error;
+                return;
+            }
+
+            _detailsModel = FoodItemDetailsEditModel.FromDto(detail.Value);
+            _detailsDialogOpen = true;
+        }
+        finally
+        {
+            _rowBusy = false;
+        }
+    }
+
+    private Task SaveItemDetailsAsync() => _mutationGuard.TryExecuteAsync(async () =>
+    {
+        _dialogError = null;
+        _successBanner = null;
+
+        var result = await ItemsApiClient.UpdateAsync(_detailsModel.ItemId, _detailsModel.ToRequest());
+        if (result.IsFailure || result.Value is null)
+        {
+            _dialogError = result.Error;
+            return;
+        }
+
+        _detailsDialogOpen = false;
+        _successBanner = $"تم تحديث تفاصيل الصنف «{result.Value.Name}».";
+        await RefreshAllAsync();
+    });
+
+    private Task UploadCategoryImageAsync(MenuImageUploadPayload payload) => _mutationGuard.TryExecuteAsync(async () =>
+    {
+        if (!_categoryModel.CategoryId.HasValue) return;
+
+        _dialogError = null;
+        _imageBusy = true;
+        _imageUploadProgress = 45;
+        try
+        {
+            var result = await CategoriesApiClient.UploadImageAsync(_categoryModel.CategoryId.Value, payload);
+            _imageUploadProgress = 100;
+            if (result.IsFailure || result.Value is null)
+            {
+                _dialogError = result.Error;
+                return;
+            }
+
+            _categoryModel.ImageUrl = result.Value.ImageUrl;
+            _categoryModel.PendingImage = null;
+            _successBanner = $"تم تحديث صورة تصنيف «{result.Value.Name}».";
+            await RefreshAllAsync();
+        }
+        finally
+        {
+            _imageBusy = false;
+            _imageUploadProgress = 0;
+        }
+    });
+
+    private Task RemoveCategoryImageAsync() => _mutationGuard.TryExecuteAsync(async () =>
+    {
+        if (!_categoryModel.CategoryId.HasValue) return;
+
+        _dialogError = null;
+        _imageBusy = true;
+        try
+        {
+            var result = await CategoriesApiClient.RemoveImageAsync(_categoryModel.CategoryId.Value);
+            if (result.IsFailure || result.Value is null)
+            {
+                _dialogError = result.Error;
+                return;
+            }
+
+            _categoryModel.ImageUrl = null;
+            _categoryModel.PendingImage = null;
+            _successBanner = $"تمت إزالة صورة تصنيف «{result.Value.Name}».";
+            await RefreshAllAsync();
+        }
+        finally
+        {
+            _imageBusy = false;
+        }
+    });
+
+    private Task UploadItemImageAsync(MenuImageUploadPayload payload) => _mutationGuard.TryExecuteAsync(async () =>
+    {
+        _dialogError = null;
+        _imageBusy = true;
+        _imageUploadProgress = 45;
+        try
+        {
+            var result = await ItemsApiClient.UploadImageAsync(_detailsModel.ItemId, _detailsModel.RowVersion, payload);
+            _imageUploadProgress = 100;
+            if (result.IsFailure || result.Value is null)
+            {
+                _dialogError = result.Error;
+                return;
+            }
+
+            _detailsModel.ApplyImageResult(result.Value);
+            _successBanner = $"تم تحديث صورة الصنف «{result.Value.Name}».";
+            await RefreshAllAsync();
+        }
+        finally
+        {
+            _imageBusy = false;
+            _imageUploadProgress = 0;
+        }
+    });
+
+    private Task RemoveItemImageAsync() => _mutationGuard.TryExecuteAsync(async () =>
+    {
+        _dialogError = null;
+        _imageBusy = true;
+        try
+        {
+            var result = await ItemsApiClient.RemoveImageAsync(_detailsModel.ItemId, _detailsModel.RowVersion);
+            if (result.IsFailure || result.Value is null)
+            {
+                _dialogError = result.Error;
+                return;
+            }
+
+            _detailsModel.ApplyImageResult(result.Value);
+            _successBanner = $"تمت إزالة صورة الصنف «{result.Value.Name}».";
+            await RefreshAllAsync();
+        }
+        finally
+        {
+            _imageBusy = false;
+        }
+    });
+
+    private async Task OpenPriceDialogAsync(int itemId)
+    {
+        _rowBusy = true;
+        _dialogError = null;
+        _pageError = null;
+
+        try
+        {
+            var detail = await ItemsApiClient.GetByIdAsync(itemId);
+            if (detail.IsFailure || detail.Value is null)
+            {
+                _pageError = detail.Error;
+                return;
+            }
+
+            _priceModel = FoodItemPriceModel.FromDto(detail.Value);
+            _priceDialogOpen = true;
+        }
+        finally
+        {
+            _rowBusy = false;
+        }
+    }
+
+    private Task SaveItemPriceAsync() => _mutationGuard.TryExecuteAsync(async () =>
+    {
+        _dialogError = null;
+        _successBanner = null;
+
+        var result = await ItemsApiClient.UpdatePriceAsync(_priceModel.ItemId, _priceModel.ToRequest());
+        if (result.IsFailure || result.Value is null)
+        {
+            _dialogError = result.Error;
+            return;
+        }
+
+        _priceDialogOpen = false;
+        _successBanner = $"تم تحديث سعر «{result.Value.Name}» إلى {result.Value.Price:N0} YER.";
+        await RefreshAllAsync();
+    });
+
+    private void PromptCategoryStatus(FoodCategoryDto cat)
+    {
+        _pageError = null;
+        _categoryStatusTarget = cat;
+    }
+
+    private string BuildCategoryStatusPrompt() =>
+        _categoryStatusTarget is null ? string.Empty
+        : _categoryStatusTarget.IsActive
+            ? $"سيتم تعطيل تصنيف «{_categoryStatusTarget.Name}» وإخفاء أصنافه مؤقتاً من قائمة الموظفين دون تعديل أي طلب تاريخي."
+            : $"سيتم تفعيل تصنيف «{_categoryStatusTarget.Name}» وإظهار أصنافه المتاحة في قائمة الموظفين.";
+
+    private Task ConfirmCategoryStatusAsync() => _mutationGuard.TryExecuteAsync(async () =>
+    {
+        if (_categoryStatusTarget is null) return;
+
+        var target = _categoryStatusTarget;
+        _categoryStatusTarget = null;
+        _successBanner = null;
+
+        var result = await CategoriesApiClient.SetStatusAsync(target.Id, new SetFoodCategoryStatusRequestDto(!target.IsActive));
+        if (result.IsFailure || result.Value is null)
+        {
+            _pageError = result.Error;
+            return;
+        }
+
+        _successBanner = result.Value.IsActive
+            ? $"تم تفعيل تصنيف «{result.Value.Name}»."
+            : $"تم تعطيل تصنيف «{result.Value.Name}».";
+        await RefreshAllAsync();
+    });
+
+    private void PromptItemAvailability(FoodItemDto item)
+    {
+        _pageError = null;
+        _availabilityTarget = item;
+    }
+
+    private string BuildAvailabilityPrompt() =>
+        _availabilityTarget is null ? string.Empty
+        : _availabilityTarget.IsAvailable
+            ? $"سيتم إيقاف توفر «{_availabilityTarget.Name}» مؤقتاً وإخفاؤه من قائمة الطلبات الحالية."
+            : $"سيتم إتاحة «{_availabilityTarget.Name}» في قائمة الموظفين إذا كان تصنيفه نشطاً.";
+
+    private Task ConfirmItemAvailabilityAsync() => _mutationGuard.TryExecuteAsync(async () =>
+    {
+        if (_availabilityTarget is null) return;
+
+        var target = _availabilityTarget;
+        _availabilityTarget = null;
+        _successBanner = null;
+
+        var result = await ItemsApiClient.SetAvailabilityAsync(
+            target.Id,
+            new SetFoodItemAvailabilityRequestDto(!target.IsAvailable, target.RowVersion));
+
+        if (result.IsFailure || result.Value is null)
+        {
+            _pageError = result.Error;
+            return;
+        }
+
+        _successBanner = result.Value.IsAvailable
+            ? $"تمت إتاحة الصنف «{result.Value.Name}»."
+            : $"تم إيقاف توفر الصنف «{result.Value.Name}» مؤقتاً.";
+        await RefreshAllAsync();
+    });
+
+    private void PromptItemArchive(FoodItemDto item)
+    {
+        _pageError = null;
+        _archiveTarget = item;
+    }
+
+    private string BuildArchivePrompt() =>
+        _archiveTarget is null ? string.Empty
+        : $"الأرشفة إجراء نهائي لا يمكن التراجع عنه للصنف «{_archiveTarget.Name}». سيُخفى الصنف من القائمة مع بقاء الطلبات التاريخية وأسعارها محفوظة.";
+
+    private Task ConfirmItemArchiveAsync() => _mutationGuard.TryExecuteAsync(async () =>
+    {
+        if (_archiveTarget is null) return;
+
+        var target = _archiveTarget;
+        _archiveTarget = null;
+        _successBanner = null;
+
+        var result = await ItemsApiClient.ArchiveAsync(
+            target.Id,
+            new ConcurrencyCommandDto(target.RowVersion));
+
+        if (result.IsFailure || result.Value is null)
+        {
+            _pageError = result.Error;
+            return;
+        }
+
+        _successBanner = $"تمت أرشفة الصنف «{result.Value.Name}» نهائياً.";
+        await RefreshAllAsync();
+    });
+}

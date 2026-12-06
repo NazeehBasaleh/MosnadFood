@@ -26,6 +26,10 @@ public sealed class FoodCategoryConfiguration : IEntityTypeConfiguration<FoodCat
             .HasDefaultValue(true)
             .ValueGeneratedNever();
 
+        builder.Property(c => c.ImagePath)
+            .HasMaxLength(FieldLengths.ImagePathMaxLength)
+            .IsRequired(false);
+
         builder.Property(c => c.CreatedAtUtc)
             .HasColumnType("datetime2")
             .HasDefaultValueSql("SYSUTCDATETIME()");

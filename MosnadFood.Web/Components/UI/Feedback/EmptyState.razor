@@ -1,0 +1,53 @@
+@namespace MosnadFood.Web.Components.UI.Feedback
+@using MosnadFood.Web.Components.UI.Core
+
+<div class="@ComputedClass"
+     @attributes="ComponentCss.WithoutClassAndReserved(AdditionalAttributes)">
+    <div class="mf-empty__media" aria-hidden="true">
+        @if (IconTemplate is not null)
+        {
+            @IconTemplate
+        }
+        else
+        {
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                <path d="m3.3 7 8.7 5 8.7-5" />
+                <path d="M12 22V12" />
+            </svg>
+        }
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Title))
+    {
+        <h3 class="mf-empty__title">@Title</h3>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(Description))
+    {
+        <p class="mf-empty__description">@Description</p>
+    }
+
+    @if (ActionTemplate is not null || ChildContent is not null)
+    {
+        <div class="mf-empty__actions">
+            @ActionTemplate
+            @ChildContent
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? IconTemplate { get; set; }
+    [Parameter] public RenderFragment? ActionTemplate { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string ComputedClass => ComponentCss.Combine(
+        "mf-empty",
+        Class,
+        ComponentCss.ExtractClass(AdditionalAttributes));
+}

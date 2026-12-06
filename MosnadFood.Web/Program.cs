@@ -10,7 +10,7 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 builder.Services.AddFrontendApiIntegration(builder.Configuration, builder.Environment);
-builder.Services.AddFrontendPortals(builder.Configuration);
+builder.Services.AddFrontendPortals(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 
@@ -35,6 +35,7 @@ app.UseAuthorization();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+app.MapFrontendAuthEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

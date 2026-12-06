@@ -1,0 +1,27 @@
+@inherits LayoutComponentBase
+@using MosnadFood.Web.Components.Auth
+@inject NavigationManager Navigation
+
+<AuthCircuitGuard />
+
+<div class="mf-auth-layout" dir="rtl" lang="ar">
+    <main class="mf-auth-layout__main">
+        <ErrorBoundary @key="Navigation.Uri">
+            <ChildContent>@Body</ChildContent>
+            <ErrorContent>
+                <div class="mf-login-panel text-center">
+                    <p class="mf-body mb-3">تعذّر عرض الصفحة، يرجى إعادة المحاولة.</p>
+                    <Button Variant="ButtonVariant.Primary" OnClick="@(() => Navigation.NavigateTo(Navigation.Uri, forceLoad: true))">
+                        إعادة التحميل
+                    </Button>
+                </div>
+            </ErrorContent>
+        </ErrorBoundary>
+    </main>
+
+    <SnackbarHost />
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    تعذّر إكمال العملية. <a href="." class="reload">إعادة التحميل</a>
+</div>

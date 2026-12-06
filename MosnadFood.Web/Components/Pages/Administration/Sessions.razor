@@ -1,0 +1,470 @@
+@page "/admin/sessions"
+@page "/admin/orders"
+@using System.Globalization
+@using MasnadFood.Core.Contracts.Common
+@using MasnadFood.Core.Contracts.DailySessions
+@using MasnadFood.Core.Contracts.Orders
+@using MasnadFood.Core.Enums
+@using MosnadFood.Web.Services.Admin
+@using MosnadFood.Web.Services.Employee
+@using MosnadFood.Web.Services.Errors
+@inject IAdminDailyOrdersApiClient DailyOrdersClient
+@inject NavigationManager Navigation
+
+<PageTitle>الطلبات اليومية والجلسات — مسند فود</PageTitle>
+
+<div class="d-flex flex-column gap-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div>
+            <h1 class="mf-h2 mb-1">الطلبات اليومية والجلسات</h1>
+            <p class="mf-body-sm mb-0">متابعة ملخص الجلسات اليومية واستعراض طلبات الموظفين والتفاصيل المالية.</p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            @if (_selectedSession is not null)
+            {
+                <Button Variant="ButtonVariant.Primary"
+                        OnClick="@(() => _activeTab = SessionsTab.Settlement)">
+                    تصدير المطعم وإتمام الجلسة
+                </Button>
+                <Button Variant="ButtonVariant.Soft"
+                        OnClick="@(() => Navigation.NavigateTo($"/admin/sessions/{_selectedSession.Id}/settlement"))">
+                    فتح شاشة التسوية المستقلة
+                </Button>
+            }
+            <Button Variant="ButtonVariant.Soft" OnClick="@(() => Navigation.NavigateTo("/admin/approvals"))">
+                طلبات الاعتماد المعلقة
+            </Button>
+            <Button Variant="ButtonVariant.Outline" Disabled="@_loading" OnClick="RefreshAllAsync">
+                تحديث
+            </Button>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2" role="tablist" aria-label="تبويبات الجلسة اليومية">
+        <button type="button"
+                role="tab"
+                aria-selected="@(_activeTab == SessionsTab.Orders ? "true" : "false")"
+                class="@($"mf-pill {(_activeTab == SessionsTab.Orders ? "is-active" : null)}")"
+                @onclick="() => _activeTab = SessionsTab.Orders">
+            طلبات الموظفين
+        </button>
+
+        <button type="button"
+                role="tab"
+                aria-selected="@(_activeTab == SessionsTab.Settlement ? "true" : "false")"
+                class="@($"mf-pill {(_activeTab == SessionsTab.Settlement ? "is-active" : null)}")"
+                @onclick="() => _activeTab = SessionsTab.Settlement">
+            تصدير المطعم وإتمام الجلسة
+        </button>
+    </div>
+
+    @if (_error is not null)
+    {
+        <Alert Variant="AlertVariant.Danger"
+               Title="تعذّر تحميل البيانات"
+               Description="@_error.UserMessageAr" />
+    }
+
+    <Card Title="ملخص الجلسة اليومية"
+          Description="اختر جلسة لعرض ملخصها المالي وحالة طلباتها">
+        <ChildContent>
+            <div class="d-flex flex-column gap-3">
+                <div class="row g-3 align-items-end">
+                    <div class="col-12 col-md-5">
+                        <Select TValue="string"
+                                Id="admin-session-picker"
+                                Label="الجلسة اليومية"
+                                Disabled="@_loadingSessions"
+                                Value="@_selectedSessionIdText"
+                                ValueChanged="OnSelectedSessionChangedAsync">
+                            <option value="">جميع الجلسات (بدون تحديد جلسة)</option>
+                            @foreach (var s in _sessions)
+                            {
+                                var meta = AdminOrderFormatting.DescribeDailySessionStatus(s.Status);
+                                <option value="@s.Id">
+                                    @($"{s.BusinessDate:yyyy-MM-dd} — {s.RestaurantName} ({meta.LabelAr})")
+                                </option>
+                            }
+                        </Select>
+                    </div>
+
+                    <div class="col-6 col-md-3">
+                        <Input Id="session-from-date" Label="من تاريخ" Type="date" @bind-Value="_sessionFromDate" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <Input Id="session-to-date" Label="إلى تاريخ" Type="date" @bind-Value="_sessionToDate" />
+                    </div>
+                    <div class="col-12 col-md-1">
+                        <Button Variant="ButtonVariant.Outline" Block="true" OnClick="LoadSessionsAndOrdersAsync">تصفية</Button>
+                    </div>
+                </div>
+
+                @if (_loadingDetail)
+                {
+                    <Skeleton Variant="SkeletonVariant.Rect" />
+                }
+                else if (_selectedSession is { } detail)
+                {
+                    var sMeta = AdminOrderFormatting.DescribeDailySessionStatus(detail.Status);
+                    <Separator />
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <strong>@detail.RestaurantName</strong>
+                            <span class="mf-body-sm" dir="ltr">@detail.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                        </div>
+                        <Badge Variant="@sMeta.Badge">@sMeta.LabelAr</Badge>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-6 col-md-3">
+                            <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                <div class="mf-body-sm">الطلبات المؤكدة</div>
+                                <strong class="mf-h4">@detail.ConfirmedOrdersCount</strong>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                <div class="mf-body-sm">بانتظار الاعتماد</div>
+                                <strong class="mf-h4">@detail.PendingApprovalOrdersCount</strong>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                <div class="mf-body-sm">إجمالي الوجبات</div>
+                                <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(detail.TotalMealCost)</strong>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                <div class="mf-body-sm">زيادة غير محصّلة</div>
+                                <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(detail.TotalOutstandingExcess)</strong>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-3 mf-body-sm">
+                        <span>حصة الشركة: <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(detail.TotalCompanyFoodShare)</strong></span>
+                        <span>إجمالي زيادة الموظفين: <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(detail.TotalEmployeeExcess)</strong></span>
+                        <span>المحصّل: <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(detail.TotalCollectedExcess)</strong></span>
+                    </div>
+                }
+            </div>
+        </ChildContent>
+    </Card>
+
+    @if (_activeTab == SessionsTab.Orders)
+    {
+    <Card Title="تصفية طلبات الموظفين">
+        <div class="row g-3 align-items-end">
+            <div class="col-12 col-lg-4">
+                <SearchField Label="بحث في الصفحة المعروضة"
+                             Placeholder="ابحث باسم الموظف..."
+                             Disabled="@_loading"
+                             @bind-Value="_localEmployeeSearch" />
+            </div>
+
+            <div class="col-6 col-md-4 col-lg-2">
+                <Select TValue="string"
+                        Id="orders-filter-status"
+                        Label="حالة الطلب"
+                        Value="@_orderStatusFilter"
+                        ValueChanged="OnOrderStatusChangedAsync">
+                    <option value="">الكل</option>
+                    <option value="@OrderStatus.Confirmed">مؤكد</option>
+                    <option value="@OrderStatus.PendingApproval">بانتظار الاعتماد</option>
+                    <option value="@OrderStatus.Draft">مسودة</option>
+                    <option value="@OrderStatus.Rejected">مرفوض</option>
+                    <option value="@OrderStatus.Cancelled">ملغي</option>
+                </Select>
+            </div>
+
+            <div class="col-6 col-md-4 col-lg-3">
+                <Select TValue="string"
+                        Id="orders-filter-excess"
+                        Label="حالة التحصيل"
+                        Value="@_excessStatusFilter"
+                        ValueChanged="OnExcessStatusChangedAsync">
+                    <option value="">الكل</option>
+                    <option value="@ExcessPaymentStatus.Unpaid">بانتظار التحصيل</option>
+                    <option value="@ExcessPaymentStatus.Paid">تم التحصيل</option>
+                    <option value="@ExcessPaymentStatus.NotRequired">بدون زيادة</option>
+                </Select>
+            </div>
+
+            <div class="col-12 col-md-4 col-lg-3 d-flex align-items-center justify-content-between gap-2">
+                <Checkbox Id="orders-filter-approval-only"
+                          Label="المتجاوزة فقط"
+                          Value="@_requiresApprovalOnly"
+                          ValueChanged="OnRequiresApprovalChangedAsync" />
+
+                <Button Variant="ButtonVariant.Primary" Size="ComponentSize.Sm" OnClick="LoadOrdersAsync">
+                    عرض
+                </Button>
+            </div>
+        </div>
+    </Card>
+
+    <Card FlushBody="true"
+          Title="قائمة الطلبات"
+          Description="@(_ordersPaged is null ? "جاري التحميل..." : $"الإجمالي المطابق: {_ordersPaged.TotalCount}")">
+        <ChildContent>
+            <div class="p-3 p-md-4">
+                <DataTable TItem="OrderSummaryDto"
+                           Items="@FilteredVisibleOrders"
+                           IsLoading="@_loading"
+                           AriaLabel="جدول طلبات الموظفين"
+                           EmptyTitle="لا توجد طلبات مطابقة"
+                           EmptyDescription="جرّب تغيير الجلسة أو عوامل التصفية المختارة.">
+                    <HeaderTemplate>
+                        <th>الموظف</th>
+                        <th>التاريخ</th>
+                        <th>المراجعة</th>
+                        <th>الإجمالي</th>
+                        <th>حصة الشركة / الزيادة</th>
+                        <th>الحالة</th>
+                        <th class="text-end">التفاصيل</th>
+                    </HeaderTemplate>
+                    <RowTemplate Context="ord">
+                        @{
+                            var st = EmployeeStatusFormatting.DescribeOrderStatus(ord.Status);
+                        }
+                        <td><span class="fw-semibold">@ord.EmployeeFullNameSnapshot</span></td>
+                        <td dir="ltr">@ord.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                        <td>#@ord.OrderRevision</td>
+                        <td dir="ltr"><strong>@EmployeeStatusFormatting.FormatMoney(ord.OrderTotal)</strong></td>
+                        <td>
+                            <div class="d-flex flex-column mf-body-sm" dir="ltr">
+                                <span>شركة: @EmployeeStatusFormatting.FormatMoney(ord.CompanyShare)</span>
+                                <span>موظف: @EmployeeStatusFormatting.FormatMoney(ord.EmployeeShare)</span>
+                            </div>
+                        </td>
+                        <td>
+                            <div class="d-flex flex-wrap gap-1">
+                                <Badge Variant="@st.Badge">@st.LabelAr</Badge>
+                                @if (ord.ExcessPaymentStatus.HasValue && ord.EmployeeShare > 0m)
+                                {
+                                    var ex = EmployeeStatusFormatting.DescribeExcessPayment(ord.ExcessPaymentStatus);
+                                    <Badge Variant="@ex.Badge">@ex.LabelAr</Badge>
+                                }
+                            </div>
+                        </td>
+                        <td class="text-end">
+                            <Button Variant="ButtonVariant.Outline"
+                                    Size="ComponentSize.Sm"
+                                    OnClick="@(() => Navigation.NavigateTo($"/admin/orders/{ord.Id}"))">
+                                التفاصيل
+                            </Button>
+                        </td>
+                    </RowTemplate>
+                </DataTable>
+
+                @if (_ordersPaged is not null)
+                {
+                    <Pagination Page="@_ordersPaged.Page"
+                                PageSize="@_ordersPaged.PageSize"
+                                TotalCount="@_ordersPaged.TotalCount"
+                                TotalPages="@_ordersPaged.TotalPages"
+                                Disabled="@_loading"
+                                OnPageChanged="ChangePageAsync" />
+                }
+            </div>
+        </ChildContent>
+    </Card>
+    }
+    else if (_selectedSession is null)
+    {
+        <EmptyState Title="اختر جلسة يومية أولاً"
+                    Description="حدّد جلسة من القائمة أعلاه لعرض معاينة طلب المطعم وإتمام التسوية المالية." />
+    }
+    else
+    {
+        <SessionSettlementPanel Session="@_selectedSession"
+                                OnSessionUpdated="HandleSessionUpdated"
+                                OnRefreshRequested="RefreshAllAsync" />
+    }
+</div>
+
+@code {
+    private enum SessionsTab { Orders = 0, Settlement = 1 }
+
+    private SessionsTab _activeTab = SessionsTab.Orders;
+    private IReadOnlyList<DailySessionSummaryDto> _sessions = [];
+    private DailySessionDetailDto? _selectedSession;
+    private PagedResponseDto<OrderSummaryDto>? _ordersPaged;
+
+    private bool _loading = true;
+    private bool _loadingSessions = true;
+    private bool _loadingDetail;
+    private ApiError? _error;
+
+    private string? _selectedSessionIdText;
+    private string? _sessionFromDate;
+    private string? _sessionToDate;
+    private string? _localEmployeeSearch;
+    private string? _orderStatusFilter;
+    private string? _excessStatusFilter;
+    private bool _requiresApprovalOnly;
+    private int _page = 1;
+
+    private IReadOnlyList<OrderSummaryDto>? FilteredVisibleOrders
+    {
+        get
+        {
+            if (_ordersPaged is null) return null;
+            if (string.IsNullOrWhiteSpace(_localEmployeeSearch)) return _ordersPaged.Items;
+            var term = _localEmployeeSearch.Trim();
+            return _ordersPaged.Items
+                .Where(o => o.EmployeeFullNameSnapshot.Contains(term, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    protected override Task OnInitializedAsync() => LoadSessionsAndOrdersAsync();
+
+    private Task RefreshAllAsync() => LoadSessionsAndOrdersAsync();
+
+    private async Task LoadSessionsAndOrdersAsync()
+    {
+        _loadingSessions = true;
+        _error = null;
+
+        try
+        {
+            DateOnly? from = DateOnly.TryParse(_sessionFromDate, CultureInfo.InvariantCulture, out var f) ? f : null;
+            DateOnly? to = DateOnly.TryParse(_sessionToDate, CultureInfo.InvariantCulture, out var t) ? t : null;
+
+            var sessionsRes = await DailyOrdersClient.GetSessionsAsync(new DailySessionsQueryDto(from, to, Page: 1, PageSize: 20));
+            if (sessionsRes.IsFailure || sessionsRes.Value is null)
+            {
+                _error = sessionsRes.Error;
+                return;
+            }
+
+            _sessions = sessionsRes.Value.Items;
+            if (string.IsNullOrEmpty(_selectedSessionIdText) && _sessions.Count > 0)
+            {
+                _selectedSessionIdText = _sessions[0].Id.ToString(CultureInfo.InvariantCulture);
+            }
+        }
+        finally
+        {
+            _loadingSessions = false;
+        }
+
+        await LoadSelectedSessionDetailAsync();
+        await LoadOrdersAsync();
+    }
+
+    private async Task OnSelectedSessionChangedAsync(string? value)
+    {
+        _selectedSessionIdText = value;
+        _page = 1;
+        await LoadSelectedSessionDetailAsync();
+        await LoadOrdersAsync();
+    }
+
+    private async Task LoadSelectedSessionDetailAsync()
+    {
+        if (!int.TryParse(_selectedSessionIdText, CultureInfo.InvariantCulture, out var id) || id <= 0)
+        {
+            _selectedSession = null;
+            return;
+        }
+
+        _loadingDetail = true;
+        try
+        {
+            var res = await DailyOrdersClient.GetSessionByIdAsync(id);
+            if (res.IsSuccess)
+            {
+                _selectedSession = res.Value;
+            }
+        }
+        finally
+        {
+            _loadingDetail = false;
+        }
+    }
+
+    private async Task LoadOrdersAsync()
+    {
+        _loading = true;
+        _error = null;
+
+        try
+        {
+            int? sessionId = int.TryParse(_selectedSessionIdText, CultureInfo.InvariantCulture, out var sid) && sid > 0 ? sid : null;
+            OrderStatus? status = Enum.TryParse<OrderStatus>(_orderStatusFilter, out var st) ? st : null;
+            ExcessPaymentStatus? excessStatus = Enum.TryParse<ExcessPaymentStatus>(_excessStatusFilter, out var ex) ? ex : null;
+
+            var res = await DailyOrdersClient.GetOrdersAsync(new AdminOrdersQueryDto(
+                DailySessionId: sessionId,
+                Status: status,
+                RequiresApprovalOnly: _requiresApprovalOnly ? true : null,
+                ExcessPaymentStatus: excessStatus,
+                Page: _page,
+                PageSize: 20));
+
+            if (res.IsFailure || res.Value is null)
+            {
+                _error = res.Error;
+                return;
+            }
+
+            _ordersPaged = res.Value;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private Task OnOrderStatusChangedAsync(string? val)
+    {
+        _orderStatusFilter = val;
+        _page = 1;
+        return LoadOrdersAsync();
+    }
+
+    private Task OnExcessStatusChangedAsync(string? val)
+    {
+        _excessStatusFilter = val;
+        _page = 1;
+        return LoadOrdersAsync();
+    }
+
+    private Task OnRequiresApprovalChangedAsync(bool val)
+    {
+        _requiresApprovalOnly = val;
+        _page = 1;
+        return LoadOrdersAsync();
+    }
+
+    private Task ChangePageAsync(int nextPage)
+    {
+        _page = nextPage;
+        return LoadOrdersAsync();
+    }
+
+    private void HandleSessionUpdated(DailySessionDetailDto updated)
+    {
+        _selectedSession = updated;
+        _sessions = _sessions
+            .Select(s => s.Id == updated.Id
+                ? s with
+                {
+                    Status = updated.Status,
+                    DeliveryFee = updated.DeliveryFee,
+                    ConfirmedOrdersCount = updated.ConfirmedOrdersCount,
+                    PendingApprovalOrdersCount = updated.PendingApprovalOrdersCount,
+                    TotalMealCost = updated.TotalMealCost,
+                    TotalEmployeeExcess = updated.TotalEmployeeExcess,
+                    TotalCollectedExcess = updated.TotalCollectedExcess,
+                    TotalOutstandingExcess = updated.TotalOutstandingExcess,
+                    RowVersion = updated.RowVersion
+                }
+                : s)
+            .ToList();
+    }
+}

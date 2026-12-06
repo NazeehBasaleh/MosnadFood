@@ -1,0 +1,163 @@
+@namespace MosnadFood.Web.Components.UI.Forms
+@using System.Linq.Expressions
+@using Microsoft.AspNetCore.Components.Forms
+@using MosnadFood.Web.Components.UI.Core
+@implements IDisposable
+
+<div class="@FieldContainerClass"
+     data-orientation="@(Orientation == FieldOrientation.Horizontal ? "horizontal" : "vertical")"
+     data-invalid="@(EffectiveInvalid ? "true" : null)"
+     data-disabled="@(Disabled ? "true" : null)"
+     @attributes="ForwardedAttributes">
+    @if (Orientation == FieldOrientation.Horizontal)
+    {
+        <div class="mf-field__header">
+            @RenderHeaderAndMessages()
+        </div>
+        <div class="mf-field__control">
+            @ChildContent
+        </div>
+    }
+    else
+    {
+        @if (!string.IsNullOrWhiteSpace(Label))
+        {
+            <label class="@LabelClass" for="@ForId">
+                @Label
+                @if (Required)
+                {
+                    <span class="mf-hint--error" aria-hidden="true"> *</span>
+                }
+            </label>
+        }
+
+        @ChildContent
+
+        @if (!string.IsNullOrWhiteSpace(Hint))
+        {
+            <div class="mf-hint">@Hint</div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(EffectiveErrorMessage))
+        {
+            <div class="mf-hint mf-hint--error" role="alert">@EffectiveErrorMessage</div>
+        }
+    }
+</div>
+
+@code {
+    private EditContext? _subscribedEditContext;
+    private FieldIdentifier _fieldIdentifier;
+    private bool _hasFieldIdentifier;
+
+    [CascadingParameter] private EditContext? CascadedEditContext { get; set; }
+
+    [Parameter] public string? ForId { get; set; }
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? Hint { get; set; }
+    [Parameter] public string? ErrorMessage { get; set; }
+    [Parameter] public bool IsInvalid { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public bool VisuallyHiddenLabel { get; set; }
+    [Parameter] public FieldOrientation Orientation { get; set; } = FieldOrientation.Vertical;
+    [Parameter] public Expression<Func<object?>>? For { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private RenderFragment RenderHeaderAndMessages() => __builder =>
+    {
+        if (!string.IsNullOrWhiteSpace(Label))
+        {
+            <label class="@LabelClass" for="@ForId">
+                @Label
+                @if (Required)
+                {
+                    <span class="mf-hint--error" aria-hidden="true"> *</span>
+                }
+            </label>
+        }
+
+        if (!string.IsNullOrWhiteSpace(Hint))
+        {
+            <div class="mf-hint">@Hint</div>
+        }
+
+        if (!string.IsNullOrWhiteSpace(EffectiveErrorMessage))
+        {
+            <div class="mf-hint mf-hint--error" role="alert">@EffectiveErrorMessage</div>
+        }
+    };
+
+    private string? EffectiveErrorMessage
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(ErrorMessage))
+            {
+                return ErrorMessage;
+            }
+
+            if (CascadedEditContext is not null && _hasFieldIdentifier)
+            {
+                return CascadedEditContext.GetValidationMessages(_fieldIdentifier).FirstOrDefault();
+            }
+
+            return null;
+        }
+    }
+
+    private bool EffectiveInvalid =>
+        IsInvalid || !string.IsNullOrWhiteSpace(EffectiveErrorMessage);
+
+    private string LabelClass => ComponentCss.Combine(
+        "mf-label",
+        VisuallyHiddenLabel ? "visually-hidden" : null);
+
+    private string FieldContainerClass => ComponentCss.Combine(
+        "mf-field",
+        Orientation == FieldOrientation.Horizontal ? "mf-field--horizontal" : null,
+        Class,
+        ComponentCss.ExtractClass(AdditionalAttributes));
+
+    private IReadOnlyDictionary<string, object>? ForwardedAttributes =>
+        ComponentCss.WithoutClassAndReserved(AdditionalAttributes);
+
+    protected override void OnParametersSet()
+    {
+        if (CascadedEditContext != _subscribedEditContext)
+        {
+            UnsubscribeValidation();
+            _subscribedEditContext = CascadedEditContext;
+            if (_subscribedEditContext is not null)
+            {
+                _subscribedEditContext.OnValidationStateChanged += HandleValidationStateChanged;
+            }
+        }
+
+        if (For is not null)
+        {
+            _fieldIdentifier = FieldIdentifier.Create(For);
+            _hasFieldIdentifier = true;
+        }
+        else
+        {
+            _hasFieldIdentifier = false;
+        }
+    }
+
+    private void HandleValidationStateChanged(object? sender, ValidationStateChangedEventArgs e) =>
+        _ = InvokeAsync(StateHasChanged);
+
+    private void UnsubscribeValidation()
+    {
+        if (_subscribedEditContext is not null)
+        {
+            _subscribedEditContext.OnValidationStateChanged -= HandleValidationStateChanged;
+            _subscribedEditContext = null;
+        }
+    }
+
+    public void Dispose() => UnsubscribeValidation();
+}

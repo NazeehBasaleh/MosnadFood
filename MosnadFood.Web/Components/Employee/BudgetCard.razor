@@ -1,0 +1,90 @@
+@namespace MosnadFood.Web.Components.Employee
+@using System.Globalization
+@using MosnadFood.Web.Services.Employee
+
+<Card Title="@Title" Description="@Description">
+    <HeaderActions>
+        <Badge Variant="@StatusBadge">@StatusLabel</Badge>
+    </HeaderActions>
+    <ChildContent>
+        <div class="d-flex flex-column gap-3">
+            <div class="row g-2 text-center">
+                <div class="col-4">
+                    <div class="p-2 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                        <div class="mf-body-sm">ميزانية الشركة</div>
+                        <div class="fw-bold" dir="ltr">@EmployeeStatusFormatting.FormatMoney(BasicBudget, CurrencyCode)</div>
+                    </div>
+                </div>
+                <div class="col-4">
+                    <div class="p-2 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                        <div class="mf-body-sm">الزيادة المسموحة</div>
+                        <div class="fw-bold" dir="ltr">@EmployeeStatusFormatting.FormatMoney(AllowedExcess, CurrencyCode)</div>
+                    </div>
+                </div>
+                <div class="col-4">
+                    <div class="p-2 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                        <div class="mf-body-sm">المجموع الحالي</div>
+                        <div class="fw-bold" dir="ltr">@EmployeeStatusFormatting.FormatMoney(CurrentTotal, CurrencyCode)</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mf-budget-track"
+                 role="progressbar"
+                 aria-label="استهلاك الميزانية اليومية"
+                 aria-valuenow="@ProgressPercent"
+                 aria-valuemin="0"
+                 aria-valuemax="100">
+                <div class="@FillClass" style="@($"width: {ProgressPercent.ToString(CultureInfo.InvariantCulture)}%;")"></div>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mf-body-sm">
+                <span>حصة الشركة التقديرية: <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(CompanyShare, CurrencyCode)</strong></span>
+                <span>مساهمة الموظف التقديرية: <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(EmployeeShare, CurrencyCode)</strong></span>
+            </div>
+        </div>
+    </ChildContent>
+</Card>
+
+@code {
+    [Parameter] public string Title { get; set; } = "الميزانية اليومية";
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public decimal BasicBudget { get; set; }
+    [Parameter] public decimal AllowedExcess { get; set; }
+    [Parameter] public decimal CurrentTotal { get; set; }
+    [Parameter] public string CurrencyCode { get; set; } = "YER";
+
+    private decimal MaximumAllowed => BasicBudget + AllowedExcess;
+    private decimal CompanyShare => Math.Min(CurrentTotal, BasicBudget);
+    private decimal EmployeeShare => Math.Max(0m, CurrentTotal - BasicBudget);
+    private bool ExceedsMax => MaximumAllowed > 0m && CurrentTotal > MaximumAllowed;
+    private bool NeedsApproval => EmployeeShare > 0m && !ExceedsMax;
+
+    private int ProgressPercent
+    {
+        get
+        {
+            var denominator = MaximumAllowed > 0m ? MaximumAllowed : BasicBudget;
+            if (denominator <= 0m) return 0;
+            return (int)Math.Clamp(Math.Round((double)(CurrentTotal / denominator * 100m)), 0, 100);
+        }
+    }
+
+    private string FillClass => ExceedsMax
+        ? "mf-budget-track__fill is-over"
+        : NeedsApproval
+            ? "mf-budget-track__fill is-excess"
+            : "mf-budget-track__fill";
+
+    private BadgeVariant StatusBadge => ExceedsMax
+        ? BadgeVariant.Closed
+        : NeedsApproval
+            ? BadgeVariant.Preparing
+            : BadgeVariant.Open;
+
+    private string StatusLabel => ExceedsMax
+        ? "يتجاوز الحد الأقصى"
+        : NeedsApproval
+            ? "يتطلب اعتماد المسؤول"
+            : "ضمن الميزانية الأساسية";
+}

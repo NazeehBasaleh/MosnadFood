@@ -18,7 +18,7 @@ namespace MasnadFood.ApiTests.TestHost;
 public sealed class SqlServerAuthTestHelper : IAsyncDisposable
 {
     public const string ExpectedDatabaseName = "MasnadFood_Test";
-    public const string LatestApprovedMigration = "20261205221326_AllowZeroOrderSessionCompletion";
+    public const string LatestApprovedMigration = "20261206185148_AddFoodCategoryAndItemImages";
 
     private readonly IServiceProvider _services;
     private readonly List<Guid> _createdUserIds = [];

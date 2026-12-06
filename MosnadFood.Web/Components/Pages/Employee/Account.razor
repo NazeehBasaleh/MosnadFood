@@ -1,0 +1,238 @@
+@page "/employee/account"
+@using MasnadFood.Core.Constants
+@using MasnadFood.Core.Contracts.Auth
+@using MasnadFood.Core.Contracts.DailySessions
+@using MasnadFood.Core.Enums
+@using MosnadFood.Web.Components.Auth
+@using MosnadFood.Web.Services.Auth
+@using MosnadFood.Web.Services.Employee
+@using MosnadFood.Web.Services.Errors
+@inject IAuthSessionAccessor SessionAccessor
+@inject IAuthWorkflowService AuthWorkflowService
+@inject IEmployeeOrderingApiClient OrderingApiClient
+@inject IJSRuntime JsRuntime
+@inject NavigationManager Navigation
+
+<PageTitle>حسابي — مسند فود</PageTitle>
+
+<div class="d-flex flex-column gap-4">
+    <div>
+        <h1 class="mf-h2 mb-1">حسابي وإعدادات الأمان</h1>
+        <p class="mf-body-sm mb-0">بيانات الحساب المؤسسي، حالة الأهلية للغداء اليومي، وإدارة كلمة المرور.</p>
+    </div>
+
+    @if (_error is not null)
+    {
+        <Alert Variant="AlertVariant.Danger"
+               Title="تعذّر تحميل حالة الجلسة"
+               Description="@_error.UserMessageAr" />
+    }
+
+    @if (_isLoading)
+    {
+        <Card Title="جارٍ تحميل بيانات الحساب...">
+            <Skeleton Variant="SkeletonVariant.Rect" />
+        </Card>
+    }
+    else if (CurrentUser is { } user)
+    {
+        <Card Title="@user.FullName"
+              Description="@($"اسم المستخدم: @{user.UserName}")">
+            <HeaderActions>
+                <div class="d-flex flex-wrap gap-1">
+                    <Badge Variant="@(user.IsActive ? BadgeVariant.Open : BadgeVariant.Closed)">
+                        @(user.IsActive ? "حساب نشط" : "حساب موقوف")
+                    </Badge>
+                    @if (user.Roles.Contains(RoleNames.Admin, StringComparer.OrdinalIgnoreCase))
+                    {
+                        <Badge Variant="BadgeVariant.Primary">مسؤول</Badge>
+                    }
+                    else
+                    {
+                        <Badge Variant="BadgeVariant.Neutral">موظف</Badge>
+                    }
+                </div>
+            </HeaderActions>
+            <ChildContent>
+                <div class="row g-3">
+                    <div class="col-12 col-sm-6">
+                        <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                            <div class="mf-body-sm">رقم الهاتف</div>
+                            <strong dir="ltr">@(string.IsNullOrWhiteSpace(user.PhoneNumber) ? "—" : user.PhoneNumber)</strong>
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-sm-6">
+                        <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                            <div class="mf-body-sm">البريد الإلكتروني</div>
+                            <strong dir="ltr">@(string.IsNullOrWhiteSpace(user.Email) ? "—" : user.Email)</strong>
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-sm-6">
+                        <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                            <div class="mf-body-sm">الجنس</div>
+                            <strong>@(user.Gender == Gender.Female ? "أنثى" : "ذكر")</strong>
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-sm-6">
+                        <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                            <div class="mf-body-sm">الأهلية للطلب اليوم</div>
+                            @if (_session is null)
+                            {
+                                <strong>غير متاح حالياً</strong>
+                            }
+                            else
+                            {
+                                <Badge Variant="@(_session.IsCurrentUserEligible ? BadgeVariant.Open : BadgeVariant.Preparing)">
+                                    @(_session.IsCurrentUserEligible ? "مؤهل للغداء اليومي" : "غير مؤهل حالياً")
+                                </Badge>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </ChildContent>
+        </Card>
+
+        @if (_session is { } session && session.IsSystemConfigured && session.BasicBudget.HasValue)
+        {
+            var meta = EmployeeStatusFormatting.DescribeSession(session);
+            <Card Title="تفاصيل جلسة اليوم المطبقة على حسابك"
+                  Description="@(string.IsNullOrWhiteSpace(session.RestaurantName) ? "المطعم غير محدد" : $"المطعم: {session.RestaurantName}")">
+                <HeaderActions>
+                    <Badge Variant="@meta.Badge">@meta.LabelAr</Badge>
+                </HeaderActions>
+                <ChildContent>
+                    <div class="d-flex flex-wrap gap-4 mf-body-sm">
+                        <span>الميزانية الأساسية: <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(session.BasicBudget.Value, session.CurrencyCode)</strong></span>
+                        <span>الحد الأقصى للزيادة: <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(session.AllowedBudgetExcess ?? 0m, session.CurrencyCode)</strong></span>
+                        <span>المنطقة الزمنية: <strong dir="ltr">@session.TimeZoneId</strong></span>
+                    </div>
+                </ChildContent>
+            </Card>
+        }
+
+        <Card Title="الأمان والوصول السريع">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="d-flex flex-wrap gap-2">
+                    <Button Variant="ButtonVariant.Primary"
+                            OnClick="@(() => Navigation.NavigateTo(AuthRedirectResolver.ChangePasswordRoute))">
+                        تغيير كلمة المرور
+                    </Button>
+
+                    <AuthorizeView Policy="@PortalPolicies.Administration">
+                        <Button Variant="ButtonVariant.Soft"
+                                OnClick="@(() => Navigation.NavigateTo(AuthRedirectResolver.AdminHomeRoute))">
+                            الانتقال إلى بوابة الإدارة
+                        </Button>
+                    </AuthorizeView>
+                </div>
+
+                <LogoutButton Variant="ButtonVariant.Outline" />
+            </div>
+        </Card>
+
+        <Card Title="تثبيت التطبيق والاتصال"
+              Description="يمكنك تثبيت مسند فود كتطبيق مستقل على الهاتف للوصول السريع.">
+            <div class="d-flex flex-column gap-3">
+                <Alert Variant="AlertVariant.Info"
+                       Title="يتطلب الطلب اتصالاً نشطاً بالإنترنت"
+                       Description="لا يدعم التطبيق تقديم الطلبات أو تعديلها أو اعتمادها دون اتصال مباشر بالخادم حفاظاً على دقة الأسعار والميزانية." />
+
+                @if (_canInstallPwa)
+                {
+                    <div>
+                        <Button Variant="ButtonVariant.Soft" OnClick="PromptInstallAsync">
+                            تثبيت تطبيق مسند فود على الجهاز
+                        </Button>
+                    </div>
+                }
+                else
+                {
+                    <p class="mf-body-sm mb-0">
+                        للتثبيت على الهاتف: استخدم خيار «إضافة إلى الشاشة الرئيسية» من قائمة المتصفح.
+                    </p>
+                }
+            </div>
+        </Card>
+    }
+    else
+    {
+        <Alert Variant="AlertVariant.Info"
+               Title="تعذّر تحميل بيانات الحساب"
+               Description="يرجى تحديث الصفحة أو تسجيل الدخول مجدداً لعرض بيانات حسابك." />
+    }
+</div>
+
+@code {
+    private CurrentDailySessionDto? _session;
+    private bool _isLoading = true;
+    private ApiError? _error;
+    private bool _canInstallPwa;
+
+    private CurrentUserDto? CurrentUser => SessionAccessor.Current.User;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (CurrentUser is null)
+            {
+                await AuthWorkflowService.EnsureCircuitInitializedAsync();
+            }
+
+            var sessionResult = await OrderingApiClient.GetCurrentSessionAsync();
+            if (sessionResult.IsSuccess)
+            {
+                _session = sessionResult.Value;
+            }
+            else
+            {
+                _error = sessionResult.Error;
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            _canInstallPwa = await JsRuntime.InvokeAsync<bool>("mosnadPwa.canPromptInstall");
+            if (_canInstallPwa)
+            {
+                StateHasChanged();
+            }
+        }
+        catch (JSException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    private async Task PromptInstallAsync()
+    {
+        try
+        {
+            var installed = await JsRuntime.InvokeAsync<bool>("mosnadPwa.promptInstall");
+            if (installed)
+            {
+                _canInstallPwa = false;
+            }
+        }
+        catch (JSException)
+        {
+        }
+    }
+}

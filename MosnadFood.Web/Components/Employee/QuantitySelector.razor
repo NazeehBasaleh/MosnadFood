@@ -1,0 +1,42 @@
+@namespace MosnadFood.Web.Components.Employee
+@using MosnadFood.Web.Services.Employee
+
+<div class="mf-qty" role="group" aria-label="@($"تعديل الكمية لـ {ItemName}")">
+    <IconButton Variant="ButtonVariant.Ghost"
+                Size="ComponentSize.Sm"
+                Disabled="@(Disabled || Quantity <= Min)"
+                AriaLabel="@($"إنقاص كمية {ItemName}")"
+                OnClick="DecreaseAsync">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+    </IconButton>
+
+    <span class="mf-qty__value" aria-live="polite">@Quantity</span>
+
+    <IconButton Variant="ButtonVariant.Ghost"
+                Size="ComponentSize.Sm"
+                Disabled="@(Disabled || Quantity >= Max)"
+                AriaLabel="@($"زيادة كمية {ItemName}")"
+                OnClick="IncreaseAsync">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+    </IconButton>
+</div>
+
+@code {
+    [Parameter] public string ItemName { get; set; } = "الصنف";
+    [Parameter] public int Quantity { get; set; }
+    [Parameter] public int Min { get; set; }
+    [Parameter] public int Max { get; set; } = 20;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback<int> QuantityChanged { get; set; }
+
+    private Task DecreaseAsync() =>
+        Quantity > Min ? QuantityChanged.InvokeAsync(Quantity - 1) : Task.CompletedTask;
+
+    private Task IncreaseAsync() =>
+        Quantity < Max ? QuantityChanged.InvokeAsync(Quantity + 1) : Task.CompletedTask;
+}

@@ -1,12 +1,57 @@
 @inherits LayoutComponentBase
+@using MasnadFood.Core.Constants
+@using MosnadFood.Web.Components.Auth
+@using MosnadFood.Web.Services.Auth
 @inject NavigationManager Navigation
-<header class="container py-4"><a class="mf-link" href="/">مسند فود</a></header>
+
+<AuthCircuitGuard />
+
+<header class="border-bottom" style="background-color: var(--mf-bg-surface); border-color: var(--mf-border-default) !important;">
+    <div class="container py-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <a class="mf-link d-inline-flex align-items-center gap-2 fw-bold text-decoration-none" href="/"
+           style="color: var(--mf-text-primary); font-size: var(--mf-text-lg);">
+            <span class="rounded-3 px-2 py-1 text-white" style="background: var(--mf-brand-gradient); font-size: var(--mf-text-sm);">
+                مسند فود
+            </span>
+            <span>بوابة الغداء اليومي</span>
+        </a>
+
+        <AuthorizeView>
+            <Authorized>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="mf-body-sm fw-medium">@context.User.Identity?.Name</span>
+                    @if (context.User.IsInRole(RoleNames.Admin))
+                    {
+                        <Badge Variant="BadgeVariant.Primary">مسؤول</Badge>
+                    }
+                    else
+                    {
+                        <Badge Variant="BadgeVariant.Neutral">موظف</Badge>
+                    }
+                    @if (!context.User.HasClaim(PortalPolicies.PasswordChangeClaim, "true"))
+                    {
+                        <a class="mf-link small" href="/auth/change-password">كلمة المرور</a>
+                    }
+                    <LogoutButton />
+                </div>
+            </Authorized>
+        </AuthorizeView>
+    </div>
+</header>
+
 <main class="container py-4">
     <ErrorBoundary @key="Navigation.Uri">
         <ChildContent>@Body</ChildContent>
-        <ErrorContent><p role="alert">تعذّر عرض الصفحة. يرجى إعادة تحميلها والمحاولة مجددًا.</p></ErrorContent>
+        <ErrorContent>
+            <Alert Variant="AlertVariant.Danger"
+                   Title="تعذّر عرض الصفحة"
+                   Description="حدث خطأ غير متوقع أثناء عرض هذه الواجهة. يرجى إعادة التحميل والمحاولة مجدداً." />
+        </ErrorContent>
     </ErrorBoundary>
 </main>
+
+<SnackbarHost />
+
 <div id="blazor-error-ui" data-nosnippet>
     تعذّر إكمال العملية. <a href="." class="reload">إعادة التحميل</a>
 </div>

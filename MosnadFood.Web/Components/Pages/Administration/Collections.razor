@@ -1,0 +1,593 @@
+@page "/admin/collections"
+@using System.Globalization
+@using MasnadFood.Core.Contracts.Common
+@using MasnadFood.Core.Contracts.DailySessions
+@using MasnadFood.Core.Contracts.Payments
+@using MasnadFood.Core.Enums
+@using MosnadFood.Web.Services.Admin
+@using MosnadFood.Web.Services.Api
+@using MosnadFood.Web.Services.Employee
+@using MosnadFood.Web.Services.Errors
+@inject IAdminDailyOrdersApiClient DailyOrdersClient
+@inject ICashCollectionsApiClient CollectionsClient
+@inject IdempotentOperationTracker OperationTracker
+
+<PageTitle>التحصيل النقدي — مسند فود</PageTitle>
+
+<div class="d-flex flex-column gap-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div>
+            <h1 class="mf-h2 mb-1">التحصيل النقدي وسجل المدفوعات</h1>
+            <p class="mf-body-sm mb-0">متابعة المبالغ الزائدة على الموظفين وتحصيلها بالكامل بعد الإغلاق وعكس الحركات الخاطئة بأمان.</p>
+        </div>
+
+        <Button Variant="ButtonVariant.Outline" OnClick="RefreshActiveTabAsync" Disabled="@_isLoading">
+            تحديث البيانات
+        </Button>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2" role="tablist" aria-label="تبويبات التحصيل">
+        <button type="button"
+                role="tab"
+                aria-selected="@(_activeTab == CollectionsTab.SessionCollections ? "true" : "false")"
+                class="@($"mf-pill {(_activeTab == CollectionsTab.SessionCollections ? "is-active" : null)}")"
+                @onclick="() => SwitchTabAsync(CollectionsTab.SessionCollections)">
+            تحصيل الجلسة اليومية
+        </button>
+
+        <button type="button"
+                role="tab"
+                aria-selected="@(_activeTab == CollectionsTab.LedgerHistory ? "true" : "false")"
+                class="@($"mf-pill {(_activeTab == CollectionsTab.LedgerHistory ? "is-active" : null)}")"
+                @onclick="() => SwitchTabAsync(CollectionsTab.LedgerHistory)">
+            سجل المدفوعات والعكس
+        </button>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_successBanner))
+    {
+        <Alert Variant="AlertVariant.Success"
+               Dismissible="true"
+               OnDismiss="() => _successBanner = null"
+               Title="تمت العملية المالية بنجاح"
+               Description="@_successBanner" />
+    }
+
+    @if (_pageError is not null)
+    {
+        <Alert Variant="@(_pageError.IsConcurrencyConflict ? AlertVariant.Warning : AlertVariant.Danger)"
+               Title="تعذّر تحميل أو تنفيذ العملية"
+               Description="@_pageError.UserMessageAr" />
+    }
+
+    @if (_activeTab == CollectionsTab.SessionCollections)
+    {
+        <Card Title="اختيار الجلسة والملخص المالي">
+            <div class="d-flex flex-column gap-3">
+                <div class="row g-3 align-items-end">
+                    <div class="col-12 col-md-6">
+                        <Select TValue="string"
+                                Id="collect-session-picker"
+                                Label="الجلسة اليومية"
+                                Value="@_selectedSessionIdText"
+                                ValueChanged="OnSessionChangedAsync">
+                            @foreach (var s in _sessions)
+                            {
+                                var sm = AdminOrderFormatting.DescribeDailySessionStatus(s.Status);
+                                <option value="@s.Id">@($"{s.BusinessDate:yyyy-MM-dd} — {s.RestaurantName} ({sm.LabelAr})")</option>
+                            }
+                        </Select>
+                    </div>
+
+                    @if (_collections is not null)
+                    {
+                        var stMeta = AdminOrderFormatting.DescribeDailySessionStatus(_collections.SessionStatus);
+                        <div class="col-12 col-md-6 d-flex flex-wrap gap-2 justify-content-md-end">
+                            <Badge Variant="@stMeta.Badge">حالة الجلسة: @stMeta.LabelAr</Badge>
+                            <Badge Variant="@(_collections.OrderingWindowEnded ? BadgeVariant.Open : BadgeVariant.Preparing)">
+                                @(_collections.OrderingWindowEnded ? "انتهت نافذة الطلب — التحصيل متاح" : "نافذة الطلب مفتوحة")
+                            </Badge>
+                        </div>
+                    }
+                </div>
+
+                @if (_collections is { } col)
+                {
+                    @if (!col.OrderingWindowEnded)
+                    {
+                        <Alert Variant="AlertVariant.Info"
+                               Title="التحصيل متاح بعد إغلاق الطلبات فقط"
+                               Description="لا يسمح النظام بتحصيل المبالغ الزائدة قبل انتهاء نافذة استقبال الطلبات للجلسة." />
+                    }
+                    else if (col.SessionStatus == DailySessionStatus.Completed)
+                    {
+                        <Alert Variant="AlertVariant.Warning"
+                               Title="جلسة مكتملة ومقفلة"
+                               Description="تم إتمام الجلسة نهائياً؛ يُمنع عكس أي حركة تحصيل بعد إتمام الجلسة." />
+                    }
+
+                    <div class="row g-3">
+                        <div class="col-6 col-md-3">
+                            <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                <div class="mf-body-sm">إجمالي الزيادة المستحقة</div>
+                                <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(col.TotalEmployeeExcess, col.CurrencyCode)</strong>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                <div class="mf-body-sm">إجمالي المحصّل</div>
+                                <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(col.TotalCollectedExcess, col.CurrencyCode)</strong>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                <div class="mf-body-sm">المتبقي غير المحصّل</div>
+                                <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(col.TotalOutstandingExcess, col.CurrencyCode)</strong>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                <div class="mf-body-sm">موظفون عليهم متبقٍ</div>
+                                <strong class="mf-h4">@col.EmployeesWithOutstandingExcessCount</strong>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </Card>
+
+        <Card Title="تصفية التزامات الموظفين">
+            <div class="row g-3 align-items-end">
+                <div class="col-12 col-md-6">
+                    <SearchField Label="بحث باسم الموظف (ضمن الصفحة)"
+                                 Placeholder="اكتب اسم الموظف..."
+                                 @bind-Value="_employeeSearch" />
+                </div>
+
+                <div class="col-12 col-md-4">
+                    <Select TValue="string"
+                            Id="collect-status-filter"
+                            Label="حالة التحصيل"
+                            Value="@_paymentStatusFilter"
+                            ValueChanged="OnPaymentStatusChangedAsync">
+                        <option value="">جميع الطلبات المؤكدة</option>
+                        <option value="@ExcessPaymentStatus.Unpaid">بانتظار التحصيل</option>
+                        <option value="@ExcessPaymentStatus.Paid">تم التحصيل</option>
+                        <option value="@ExcessPaymentStatus.NotRequired">بدون زيادة</option>
+                    </Select>
+                </div>
+
+                <div class="col-12 col-md-2">
+                    <Button Variant="ButtonVariant.Primary" Block="true" OnClick="LoadCollectionsAsync">عرض</Button>
+                </div>
+            </div>
+        </Card>
+
+        <Card FlushBody="true"
+              Title="كشف التحصيل للموظفين"
+              Description="@(_collections is null ? "جاري التحميل..." : $"عدد السجلات: {_collections.Orders.TotalCount}")">
+            <ChildContent>
+                <div class="p-3 p-md-4">
+                    <DataTable TItem="DailySessionCollectionItemDto"
+                               Items="@FilteredCollectionItems"
+                               IsLoading="@_isLoading"
+                               AriaLabel="جدول تحصيل الزيادات النقدية"
+                               EmptyTitle="لا توجد التزامات زيادة مطابقة"
+                               EmptyDescription="لم تسجل طلبات مؤكدة مطابقة لحالة التحصيل المختارة في هذه الجلسة.">
+                        <HeaderTemplate>
+                            <th>الموظف</th>
+                            <th>المجموع / حصة الشركة</th>
+                            <th>زيادة الموظف</th>
+                            <th>المحصّل / المتبقي</th>
+                            <th>الحالة</th>
+                            <th class="text-end">الإجراءات</th>
+                        </HeaderTemplate>
+                        <RowTemplate Context="row">
+                            @{
+                                var payMeta = EmployeeStatusFormatting.DescribeExcessPayment(row.ExcessPaymentStatus);
+                                var currency = _collections?.CurrencyCode ?? "YER";
+                                var allowCollect = _collections?.OrderingWindowEnded == true && row.CanCollect && row.OutstandingExcessAmount > 0m;
+                                var allowReverse = _collections?.SessionStatus != DailySessionStatus.Completed && row.CanReverse && row.ActiveCollectionPaymentId.HasValue;
+                            }
+                            <td>
+                                <div class="d-flex flex-column">
+                                    <span class="fw-semibold">@row.EmployeeFullNameSnapshot</span>
+                                    <span class="mf-body-sm">طلب #@row.OrderId · مراجعة #@row.OrderRevision</span>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="d-flex flex-column mf-body-sm" dir="ltr">
+                                    <span>إجمالي: @EmployeeStatusFormatting.FormatMoney(row.OrderTotal, currency)</span>
+                                    <span>شركة: @EmployeeStatusFormatting.FormatMoney(row.CompanyShare, currency)</span>
+                                </div>
+                            </td>
+                            <td dir="ltr"><strong>@EmployeeStatusFormatting.FormatMoney(row.EmployeeShare, currency)</strong></td>
+                            <td>
+                                <div class="d-flex flex-column mf-body-sm" dir="ltr">
+                                    <span>محصّل: @EmployeeStatusFormatting.FormatMoney(row.CollectedExcessAmount, currency)</span>
+                                    <span>متبقي: @EmployeeStatusFormatting.FormatMoney(row.OutstandingExcessAmount, currency)</span>
+                                </div>
+                            </td>
+                            <td><Badge Variant="@payMeta.Badge">@payMeta.LabelAr</Badge></td>
+                            <td>
+                                <div class="d-flex flex-wrap justify-content-end gap-1">
+                                    <Button Variant="ButtonVariant.Primary"
+                                            Size="ComponentSize.Sm"
+                                            Disabled="@(!allowCollect || _mutationGuard.IsSubmitting)"
+                                            OnClick="@(() => OpenCollectDialog(row))">
+                                        تحصيل كامل المبلغ
+                                    </Button>
+
+                                    <Button Variant="ButtonVariant.Danger"
+                                            Size="ComponentSize.Sm"
+                                            Disabled="@(!allowReverse || _mutationGuard.IsSubmitting)"
+                                            OnClick="@(() => OpenReverseDialog(row))">
+                                        عكس
+                                    </Button>
+                                </div>
+                            </td>
+                        </RowTemplate>
+                    </DataTable>
+
+                    @if (_collections is not null)
+                    {
+                        <Pagination Page="@_collections.Orders.Page"
+                                    PageSize="@_collections.Orders.PageSize"
+                                    TotalCount="@_collections.Orders.TotalCount"
+                                    TotalPages="@_collections.Orders.TotalPages"
+                                    Disabled="@_isLoading"
+                                    OnPageChanged="ChangeCollectionsPageAsync" />
+                    }
+                </div>
+            </ChildContent>
+        </Card>
+    }
+    else
+    {
+        <Card Title="تصفية سجل المدفوعات">
+            <div class="row g-3 align-items-end">
+                <div class="col-6 col-md-4">
+                    <Input Id="ledger-date" Label="تاريخ الجلسة" Type="date" @bind-Value="_ledgerDateText" />
+                </div>
+                <div class="col-6 col-md-4">
+                    <Select TValue="string"
+                            Id="ledger-tx-type"
+                            Label="نوع الحركة"
+                            Value="@_ledgerTypeFilter"
+                            ValueChanged="OnLedgerTypeChangedAsync">
+                        <option value="">الكل</option>
+                        <option value="@PaymentTransactionType.Collection">تحصيل نقدي</option>
+                        <option value="@PaymentTransactionType.Reversal">عكس عملية</option>
+                    </Select>
+                </div>
+                <div class="col-12 col-md-4">
+                    <Button Variant="ButtonVariant.Primary" Block="true" OnClick="LoadLedgerAsync">تطبيق</Button>
+                </div>
+            </div>
+        </Card>
+
+        <Card FlushBody="true"
+              Title="دفتر المدفوعات والعكس التاريخي"
+              Description="@(_ledgerPaged is null ? "جاري التحميل..." : $"إجمالي الحركات: {_ledgerPaged.TotalCount}")">
+            <ChildContent>
+                <div class="p-3 p-md-4">
+                    <DataTable TItem="OrderPaymentLedgerItemDto"
+                               Items="@_ledgerPaged?.Items"
+                               IsLoading="@_isLoading"
+                               AriaLabel="دفتر حركات المدفوعات"
+                               EmptyTitle="لا توجد حركات مالية مسجلة"
+                               EmptyDescription="لم تسجل عمليات تحصيل أو عكس مطابقة للمعايير المختارة.">
+                        <HeaderTemplate>
+                            <th>الحركة</th>
+                            <th>الموظف / الطلب</th>
+                            <th>النوع</th>
+                            <th>المبلغ</th>
+                            <th>المنفّذ / الملاحظة</th>
+                            <th>الوقت</th>
+                        </HeaderTemplate>
+                        <RowTemplate Context="tx">
+                            <td>#@tx.Id</td>
+                            <td>
+                                <div class="d-flex flex-column">
+                                    <span class="fw-semibold">@tx.EmployeeFullNameSnapshot</span>
+                                    <span class="mf-body-sm">طلب #@tx.OrderId · @tx.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="d-flex flex-wrap gap-1">
+                                    <Badge Variant="@(tx.TransactionType == PaymentTransactionType.Collection ? BadgeVariant.Open : BadgeVariant.Closed)">
+                                        @(tx.TransactionType == PaymentTransactionType.Collection ? "تحصيل" : "عكس")
+                                    </Badge>
+                                    @if (tx.IsReversed)
+                                    {
+                                        <Badge Variant="BadgeVariant.Neutral">تم عكسها</Badge>
+                                    }
+                                </div>
+                            </td>
+                            <td dir="ltr"><strong>@EmployeeStatusFormatting.FormatMoney(tx.Amount)</strong></td>
+                            <td>
+                                <div class="d-flex flex-column">
+                                    <span>@tx.PerformedByFullName</span>
+                                    @if (!string.IsNullOrWhiteSpace(tx.Note))
+                                    {
+                                        <span class="mf-body-sm">@tx.Note</span>
+                                    }
+                                </div>
+                            </td>
+                            <td dir="ltr">@tx.OccurredAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
+                        </RowTemplate>
+                    </DataTable>
+
+                    @if (_ledgerPaged is not null)
+                    {
+                        <Pagination Page="@_ledgerPaged.Page"
+                                    PageSize="@_ledgerPaged.PageSize"
+                                    TotalCount="@_ledgerPaged.TotalCount"
+                                    TotalPages="@_ledgerPaged.TotalPages"
+                                    Disabled="@_isLoading"
+                                    OnPageChanged="ChangeLedgerPageAsync" />
+                    }
+                </div>
+            </ChildContent>
+        </Card>
+    }
+</div>
+
+<CollectExcessDialog Open="@_collectDialogOpen"
+                     Model="@_collectModel"
+                     IsSubmitting="@_mutationGuard.IsSubmitting"
+                     ApiError="@_dialogError"
+                     OnConfirm="ConfirmCollectAsync"
+                     OnCancel="() => _collectDialogOpen = false"
+                     OnRefreshAfterConflict="HandleConflictRefreshAsync" />
+
+<ReversePaymentDialog Open="@_reverseDialogOpen"
+                      Model="@_reverseModel"
+                      IsSubmitting="@_mutationGuard.IsSubmitting"
+                      ApiError="@_dialogError"
+                      OnConfirm="ConfirmReverseAsync"
+                      OnCancel="() => _reverseDialogOpen = false" />
+
+@code {
+    private enum CollectionsTab { SessionCollections = 0, LedgerHistory = 1 }
+
+    private readonly AsyncSubmitGuard _mutationGuard = new();
+    private CollectionsTab _activeTab = CollectionsTab.SessionCollections;
+
+    private IReadOnlyList<DailySessionSummaryDto> _sessions = [];
+    private DailySessionCollectionsDto? _collections;
+    private PagedResponseDto<OrderPaymentLedgerItemDto>? _ledgerPaged;
+
+    private bool _isLoading = true;
+    private ApiError? _pageError;
+    private ApiError? _dialogError;
+    private string? _successBanner;
+
+    private string? _selectedSessionIdText;
+    private string? _employeeSearch;
+    private string? _paymentStatusFilter;
+    private int _collectionsPage = 1;
+
+    private string? _ledgerDateText;
+    private string? _ledgerTypeFilter;
+    private int _ledgerPage = 1;
+
+    private bool _collectDialogOpen;
+    private CollectExcessFormModel _collectModel = new();
+
+    private bool _reverseDialogOpen;
+    private ReversePaymentFormModel _reverseModel = new();
+
+    private IReadOnlyList<DailySessionCollectionItemDto>? FilteredCollectionItems
+    {
+        get
+        {
+            if (_collections is null) return null;
+            if (string.IsNullOrWhiteSpace(_employeeSearch)) return _collections.Orders.Items;
+            var term = _employeeSearch.Trim();
+            return _collections.Orders.Items
+                .Where(o => o.EmployeeFullNameSnapshot.Contains(term, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var sessionsRes = await DailyOrdersClient.GetSessionsAsync(new DailySessionsQueryDto(Page: 1, PageSize: 20));
+        if (sessionsRes.IsFailure || sessionsRes.Value is null)
+        {
+            _pageError = sessionsRes.Error;
+            _isLoading = false;
+            return;
+        }
+
+        _sessions = sessionsRes.Value.Items;
+        if (_sessions.Count > 0)
+        {
+            _selectedSessionIdText = _sessions[0].Id.ToString(CultureInfo.InvariantCulture);
+            await LoadCollectionsAsync();
+        }
+        else
+        {
+            _isLoading = false;
+        }
+    }
+
+    private Task RefreshActiveTabAsync() =>
+        _activeTab == CollectionsTab.SessionCollections ? LoadCollectionsAsync() : LoadLedgerAsync();
+
+    private Task SwitchTabAsync(CollectionsTab tab)
+    {
+        _activeTab = tab;
+        _pageError = null;
+        return RefreshActiveTabAsync();
+    }
+
+    private async Task LoadCollectionsAsync()
+    {
+        if (!int.TryParse(_selectedSessionIdText, CultureInfo.InvariantCulture, out var sessionId) || sessionId <= 0)
+        {
+            _isLoading = false;
+            return;
+        }
+
+        _isLoading = true;
+        _pageError = null;
+
+        try
+        {
+            ExcessPaymentStatus? payStatus = Enum.TryParse<ExcessPaymentStatus>(_paymentStatusFilter, out var ps) ? ps : null;
+            var res = await CollectionsClient.GetSessionCollectionsAsync(
+                sessionId,
+                new DailySessionCollectionsQueryDto(payStatus, _collectionsPage, 20));
+
+            if (res.IsFailure || res.Value is null)
+            {
+                _pageError = res.Error;
+                return;
+            }
+
+            _collections = res.Value;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task LoadLedgerAsync()
+    {
+        _isLoading = true;
+        _pageError = null;
+
+        try
+        {
+            DateOnly? date = DateOnly.TryParse(_ledgerDateText, CultureInfo.InvariantCulture, out var d) ? d : null;
+            PaymentTransactionType? txType = Enum.TryParse<PaymentTransactionType>(_ledgerTypeFilter, out var t) ? t : null;
+
+            var res = await CollectionsClient.GetLedgerHistoryAsync(new OrderPaymentsQueryDto(
+                BusinessDate: date,
+                TransactionType: txType,
+                Page: _ledgerPage,
+                PageSize: 20));
+
+            if (res.IsFailure || res.Value is null)
+            {
+                _pageError = res.Error;
+                return;
+            }
+
+            _ledgerPaged = res.Value;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OpenCollectDialog(DailySessionCollectionItemDto row)
+    {
+        _dialogError = null;
+        _collectModel = CollectExcessFormModel.FromItem(row, _collections?.CurrencyCode ?? "YER");
+        _collectDialogOpen = true;
+    }
+
+    private Task ConfirmCollectAsync() => _mutationGuard.TryExecuteAsync(async () =>
+    {
+        _dialogError = null;
+        _successBanner = null;
+
+        var request = _collectModel.BuildIdempotentRequest(OperationTracker);
+        var result = await CollectionsClient.CollectOrderExcessAsync(_collectModel.OrderId, request);
+
+        if (result.IsFailure || result.Value is null)
+        {
+            _dialogError = result.Error;
+            if (result.Error?.IsRetryable != true)
+            {
+                OperationTracker.CompleteCollect(_collectModel.OrderId, _collectModel.ExpectedOrderRevision);
+            }
+            return;
+        }
+
+        OperationTracker.CompleteCollect(_collectModel.OrderId, _collectModel.ExpectedOrderRevision);
+        _collectDialogOpen = false;
+        _successBanner = result.Value.IsIdempotentRetry
+            ? $"تم التحقق من تحصيل مبلغ {EmployeeStatusFormatting.FormatMoney(result.Value.CollectedExcessAmount)} لطلب #{result.Value.OrderId} (تكرار متماثل آمن)."
+            : $"تم تسجيل تحصيل {EmployeeStatusFormatting.FormatMoney(result.Value.CollectedExcessAmount)} للطلب #{result.Value.OrderId} بنجاح.";
+
+        await LoadCollectionsAsync();
+    });
+
+    private void OpenReverseDialog(DailySessionCollectionItemDto row)
+    {
+        _dialogError = null;
+        _reverseModel = ReversePaymentFormModel.FromItem(row, _collections?.CurrencyCode ?? "YER");
+        _reverseDialogOpen = true;
+    }
+
+    private Task ConfirmReverseAsync() => _mutationGuard.TryExecuteAsync(async () =>
+    {
+        _dialogError = null;
+        _successBanner = null;
+
+        var request = _reverseModel.BuildIdempotentRequest(OperationTracker);
+        var result = await CollectionsClient.ReverseOrderPaymentAsync(_reverseModel.PaymentId, request);
+
+        if (result.IsFailure || result.Value is null)
+        {
+            _dialogError = result.Error;
+            if (result.Error?.IsRetryable != true)
+            {
+                OperationTracker.CompleteReverse(_reverseModel.PaymentId);
+            }
+            return;
+        }
+
+        OperationTracker.CompleteReverse(_reverseModel.PaymentId);
+        _reverseDialogOpen = false;
+        _successBanner = $"تم عكس حركة التحصيل للطلب #{result.Value.OrderId} وتحديث الالتزام إلى غير مدفوع.";
+
+        await LoadCollectionsAsync();
+    });
+
+    private async Task HandleConflictRefreshAsync()
+    {
+        _collectDialogOpen = false;
+        _dialogError = null;
+        await LoadCollectionsAsync();
+    }
+
+    private Task OnSessionChangedAsync(string? value)
+    {
+        _selectedSessionIdText = value;
+        _collectionsPage = 1;
+        return LoadCollectionsAsync();
+    }
+
+    private Task OnPaymentStatusChangedAsync(string? value)
+    {
+        _paymentStatusFilter = value;
+        _collectionsPage = 1;
+        return LoadCollectionsAsync();
+    }
+
+    private Task ChangeCollectionsPageAsync(int page)
+    {
+        _collectionsPage = page;
+        return LoadCollectionsAsync();
+    }
+
+    private Task OnLedgerTypeChangedAsync(string? value)
+    {
+        _ledgerTypeFilter = value;
+        _ledgerPage = 1;
+        return LoadLedgerAsync();
+    }
+
+    private Task ChangeLedgerPageAsync(int page)
+    {
+        _ledgerPage = page;
+        return LoadLedgerAsync();
+    }
+}

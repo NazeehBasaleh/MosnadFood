@@ -7,6 +7,7 @@ using MasnadFood.Api.Infrastructure.Auditing;
 using MasnadFood.Api.Infrastructure.Configuration;
 using MasnadFood.Api.Infrastructure.Persistence;
 using MasnadFood.Core.Constants;
+using MasnadFood.Core.Contracts.Validation;
 using MasnadFood.Core.Entities;
 using MasnadFood.Core.Enums;
 using MasnadFood.EF.Data;
@@ -69,10 +70,19 @@ public sealed class InitialAdminBootstrapService(
             throw new ArgumentException("Gender must be Male or Female.", nameof(request));
         }
 
-        if (string.IsNullOrEmpty(request.Password) || request.Password.Length > _securityOptions.PasswordMaxLength)
+        if (string.IsNullOrEmpty(request.Password) ||
+            request.Password.Length < _securityOptions.PasswordMinLength ||
+            request.Password.Length > _securityOptions.PasswordMaxLength)
         {
             throw new ArgumentException(
-                $"Password is required and must not exceed {_securityOptions.PasswordMaxLength} characters.",
+                $"Password must be between {_securityOptions.PasswordMinLength} and {_securityOptions.PasswordMaxLength} characters.",
+                nameof(request));
+        }
+
+        if (PasswordPolicyHelper.ContainsArabicCharacters(request.Password))
+        {
+            throw new ArgumentException(
+                PasswordPolicyAttribute.ArabicCharactersRejectedMessage,
                 nameof(request));
         }
 

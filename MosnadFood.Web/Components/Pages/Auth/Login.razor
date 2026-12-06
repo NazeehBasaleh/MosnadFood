@@ -1,4 +1,158 @@
 @page "/auth/login"
+@layout AuthLayout
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.WebUtilities
+@using MasnadFood.Core.Contracts.Auth
+@using MosnadFood.Web.Services.Api
+@using MosnadFood.Web.Services.Auth
+@using MosnadFood.Web.Services.Notifications
+@inject IAuthWorkflowService AuthWorkflowService
+@inject IAuthSessionAccessor SessionAccessor
+@inject ISnackbarService SnackbarService
+@inject NavigationManager Navigation
+
 <PageTitle>تسجيل الدخول — مسند فود</PageTitle>
-<h1>تسجيل الدخول</h1>
-<p>تسجيل الدخول غير متاح بعد. ستتوفر هذه الخدمة في مرحلة المصادقة.</p>
+
+<section class="mf-login-panel" aria-labelledby="login-heading">
+    <div class="mf-login__brand">
+        <img src="/image/logo.png"
+             alt="مسند"
+             class="mf-login__logo"
+             width="168"
+             height="48"
+             decoding="async" />
+    </div>
+
+    <header class="mf-login__header">
+        <h1 id="login-heading" class="mf-login__title">أهلًا بك</h1>
+        <p class="mf-login__subtitle">سجّل دخولك للوصول إلى بوابة مسند فود</p>
+    </header>
+
+    <EditForm Model="_model" OnValidSubmit="HandleSubmitAsync" FormName="mf-login-form" class="mf-login__form" novalidate>
+        <DataAnnotationsValidator />
+
+        <Input Id="login-username"
+               Label="اسم المستخدم"
+               Required="true"
+               ShowRequiredIndicator="false"
+               Size="ComponentSize.Lg"
+               Immediate="true"
+               AutoComplete="username"
+               Placeholder="أدخل اسم المستخدم"
+               Disabled="@_submitGuard.IsSubmitting"
+               @bind-Value="_model.UserName">
+            <StartIconTemplate>
+                <IconsaxIcon Name="IconsaxIconName.User" />
+            </StartIconTemplate>
+        </Input>
+
+        <PasswordInput Id="login-password"
+                       Label="كلمة المرور"
+                       Required="true"
+                       ShowRequiredIndicator="false"
+                       Size="ComponentSize.Lg"
+                       Immediate="true"
+                       AutoComplete="current-password"
+                       Placeholder="أدخل كلمة المرور"
+                       Disabled="@_submitGuard.IsSubmitting"
+                       @bind-Value="_model.Password">
+            <StartIconTemplate>
+                <IconsaxIcon Name="IconsaxIconName.Lock" />
+            </StartIconTemplate>
+        </PasswordInput>
+
+        <button type="submit"
+                class="mf-login__submit"
+                disabled="@_submitGuard.IsSubmitting">
+            @if (_submitGuard.IsSubmitting)
+            {
+                <Spinner Size="ComponentSize.Sm" DataIcon="inline-start" />
+                <span>جارٍ الدخول...</span>
+            }
+            else
+            {
+                <span>تسجيل الدخول</span>
+                <IconsaxIcon Name="IconsaxIconName.Login" />
+            }
+        </button>
+    </EditForm>
+</section>
+
+@code {
+    private readonly AsyncSubmitGuard _submitGuard = new();
+    private readonly LoginFormModel _model = new();
+    private bool _expiredNoticeShown;
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery(Name = "reason")]
+    public string? Reason { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var effectiveReason = Reason;
+        if (string.IsNullOrWhiteSpace(effectiveReason) &&
+            Uri.TryCreate(Navigation.Uri, UriKind.Absolute, out var currentUri) &&
+            QueryHelpers.ParseQuery(currentUri.Query).TryGetValue("reason", out var queryReason))
+        {
+            effectiveReason = queryReason.ToString();
+        }
+
+        if (!_expiredNoticeShown &&
+            string.Equals(effectiveReason, "expired", StringComparison.OrdinalIgnoreCase))
+        {
+            _expiredNoticeShown = true;
+            SnackbarService.ShowWarning(
+                "انتهت صلاحية الجلسة، يرجى تسجيل الدخول مرة أخرى.",
+                options: new SnackbarOptions(DeduplicationKey: "auth-session-expired"));
+        }
+
+        if (await AuthWorkflowService.EnsureCircuitInitializedAsync() &&
+            SessionAccessor.Current.User is { } currentUser)
+        {
+            var destination = AuthRedirectResolver.ResolvePostLoginRoute(currentUser, ReturnUrl);
+            Navigation.NavigateTo(destination, replace: true);
+        }
+    }
+
+    private Task HandleSubmitAsync() => _submitGuard.TryExecuteAsync(async () =>
+    {
+        var request = new LoginRequestDto(
+            (_model.UserName ?? string.Empty).Trim(),
+            _model.Password ?? string.Empty);
+
+        var outcome = await AuthWorkflowService.LoginAsync(request, ReturnUrl);
+        if (!outcome.Succeeded || string.IsNullOrWhiteSpace(outcome.RedirectUrl))
+        {
+            if (outcome.Error is not null)
+            {
+                SnackbarService.ShowError(outcome.Error);
+            }
+            else
+            {
+                SnackbarService.ShowError("تعذر تسجيل الدخول، يرجى المحاولة مرة أخرى.");
+            }
+
+            return;
+        }
+
+        SnackbarService.ShowSuccess(
+            "تم تسجيل الدخول بنجاح",
+            options: new SnackbarOptions(DeduplicationKey: "auth-login-success"));
+
+        await Task.Delay(350);
+        Navigation.NavigateTo(outcome.RedirectUrl, forceLoad: true);
+    });
+
+    private sealed class LoginFormModel
+    {
+        [Required(ErrorMessage = "يرجى إدخال اسم المستخدم")]
+        [StringLength(256, ErrorMessage = "اسم المستخدم طويل جداً")]
+        public string? UserName { get; set; }
+
+        [Required(ErrorMessage = "يرجى إدخال كلمة المرور")]
+        [StringLength(128, ErrorMessage = "كلمة المرور طويلة جداً")]
+        public string? Password { get; set; }
+    }
+}

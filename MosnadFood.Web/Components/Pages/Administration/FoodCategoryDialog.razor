@@ -1,0 +1,80 @@
+@using MosnadFood.Web.Services.Admin
+@using MosnadFood.Web.Services.Errors
+
+<Dialog Open="@Open"
+        Title="@(Model.IsEdit ? "تعديل اسم التصنيف" : "إضافة تصنيف جديد")"
+        Description="@(Model.IsEdit ? "تحديث اسم تصنيف الطعام في القائمة." : "ينشئ تصنيفاً نشطاً جديداً لربط الأصناف به.")"
+        Size="ComponentSize.Sm"
+        CloseDisabled="@IsSubmitting"
+        CloseOnBackdrop="@(!IsSubmitting)"
+        OnClose="OnCancel">
+    <ChildContent>
+        <div class="d-flex flex-column gap-3">
+            @if (ApiError is not null)
+            {
+                <Alert Variant="AlertVariant.Danger"
+                       Title="تعذّر حفظ التصنيف"
+                       Description="@ApiError.UserMessageAr" />
+            }
+
+            <EditForm id="@FormId" Model="Model" OnValidSubmit="HandleSubmitAsync" FormName="mf-category-dialog-form">
+                <DataAnnotationsValidator />
+
+                <div class="d-flex flex-column gap-3">
+                    <Input Id="cat-name"
+                           Label="اسم التصنيف"
+                           Required="true"
+                           Immediate="true"
+                           Placeholder="مثال: المشويات، المقبلات، المشروبات"
+                           Disabled="@(IsSubmitting || IsUploadingImage)"
+                           @bind-Value="Model.Name" />
+
+                    <ImageUpload Label="صورة التصنيف (اختياري)"
+                                 CurrentImageUrl="@Model.ImageUrl"
+                                 ImmediateUpload="@Model.IsEdit"
+                                 Disabled="@IsSubmitting"
+                                 IsUploading="@IsUploadingImage"
+                                 UploadProgress="@ImageUploadProgress"
+                                 @bind-PendingImage="Model.PendingImage"
+                                 OnUpload="OnUploadImage"
+                                 OnRemove="OnRemoveImage" />
+                </div>
+            </EditForm>
+        </div>
+    </ChildContent>
+    <FooterTemplate>
+        <Button Variant="ButtonVariant.Outline" Disabled="@IsSubmitting" OnClick="OnCancel">
+            إلغاء
+        </Button>
+
+        <Button Type="submit" form="@FormId" Variant="ButtonVariant.Primary" Disabled="@IsSubmitting">
+            @if (IsSubmitting)
+            {
+                <Spinner Size="ComponentSize.Sm" DataIcon="inline-start" />
+                <span>جارٍ الحفظ...</span>
+            }
+            else
+            {
+                <span>@(Model.IsEdit ? "حفظ الاسم" : "إضافة التصنيف")</span>
+            }
+        </Button>
+    </FooterTemplate>
+</Dialog>
+
+@code {
+    private const string FormId = "mf-category-dialog-form-el";
+
+    [Parameter] public bool Open { get; set; }
+    [Parameter, EditorRequired] public FoodCategoryEditorModel Model { get; set; } = new();
+    [Parameter] public bool IsSubmitting { get; set; }
+    [Parameter] public bool IsUploadingImage { get; set; }
+    [Parameter] public int ImageUploadProgress { get; set; }
+    [Parameter] public ApiError? ApiError { get; set; }
+    [Parameter] public EventCallback OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public EventCallback<MenuImageUploadPayload> OnUploadImage { get; set; }
+    [Parameter] public EventCallback OnRemoveImage { get; set; }
+
+    private Task HandleSubmitAsync() =>
+        OnSave.HasDelegate ? OnSave.InvokeAsync() : Task.CompletedTask;
+}

@@ -15,6 +15,7 @@ public static class FieldLengths
     public const int FoodCategoryNameMaxLength = 150;
     public const int FoodItemNameMaxLength = 200;
     public const int FoodUnitMaxLength = 50;
+    public const int ImagePathMaxLength = 260;
     public const int DecisionNoteMaxLength = 500;
     public const int PaymentNoteMaxLength = 500;
     public const int AuditActionMaxLength = 100;

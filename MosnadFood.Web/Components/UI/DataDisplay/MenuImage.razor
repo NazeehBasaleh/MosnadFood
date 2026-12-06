@@ -1,0 +1,83 @@
+@namespace MosnadFood.Web.Components.UI.DataDisplay
+@using Microsoft.Extensions.Options
+@using MosnadFood.Web.Components.UI.Core
+@using MosnadFood.Web.Configuration
+@inject IServiceProvider Services
+
+<div class="@ContainerClass">
+    @if (!string.IsNullOrWhiteSpace(ResolvedSrc) && !_failedToLoad)
+    {
+        <img src="@ResolvedSrc"
+             alt="@Alt"
+             class="mf-media-frame__img"
+             loading="lazy"
+             decoding="async"
+             @onerror="HandleImageError" />
+    }
+    else
+    {
+        <div class="mf-media-frame__placeholder" role="img" aria-label="@(string.IsNullOrWhiteSpace(Alt) ? "صورة غير متوفرة" : Alt)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                <path d="M4 16l4.586-4.586a2 2 0 0 1 2.828 0L16 16m-2-2 1.586-1.586a2 2 0 0 1 2.828 0L20 14" />
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+            </svg>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string? ImageUrl { get; set; }
+    [Parameter] public string Alt { get; set; } = string.Empty;
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public bool CardTop { get; set; }
+    [Parameter] public string? Class { get; set; }
+
+    private string? _lastUrl;
+    private bool _failedToLoad;
+
+    protected override void OnParametersSet()
+    {
+        if (!string.Equals(_lastUrl, ImageUrl, StringComparison.Ordinal))
+        {
+            _lastUrl = ImageUrl;
+            _failedToLoad = false;
+        }
+    }
+
+    private string? ResolvedSrc
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(ImageUrl))
+            {
+                return null;
+            }
+
+            if (Uri.TryCreate(ImageUrl, UriKind.Absolute, out _))
+            {
+                return ImageUrl;
+            }
+
+            if (ImageUrl.StartsWith("/", StringComparison.Ordinal))
+            {
+                var apiOptions = Services.GetService<IOptions<ApiClientOptions>>()?.Value;
+                if (apiOptions is not null && !string.IsNullOrWhiteSpace(apiOptions.BaseUrl))
+                {
+                    var origin = apiOptions.GetNormalizedBaseUri().GetLeftPart(UriPartial.Authority);
+                    return $"{origin}{ImageUrl}";
+                }
+            }
+
+            return ImageUrl;
+        }
+    }
+
+    private string ContainerClass => ComponentCss.Combine(
+        "mf-media-frame",
+        Compact ? "mf-media-frame--sm" : null,
+        CardTop ? "mf-media-frame--card-top" : null,
+        Class);
+
+    private void HandleImageError() => _failedToLoad = true;
+}

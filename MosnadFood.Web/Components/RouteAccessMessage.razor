@@ -1,20 +1,92 @@
 @using System.Security.Claims
-<h1>الوصول إلى البوابة</h1>
-@if (User.Identity?.IsAuthenticated != true)
-{
-    <p role="alert">يلزم تسجيل الدخول للمتابعة.</p>
-    <a class="mf-link" href="auth/login">تسجيل الدخول</a>
-}
-else if (User.HasClaim(PortalPolicies.PasswordChangeClaim, "true"))
-{
-    <p role="alert">يجب تغيير كلمة المرور المؤقتة قبل المتابعة.</p>
-    <a class="mf-link" href="auth/change-password">تغيير كلمة المرور</a>
-}
-else
-{
-    <p role="alert">ليست لديك صلاحية الوصول إلى هذه البوابة.</p>
-    <a class="mf-link" href="/">العودة للرئيسية</a>
-}
+@using MasnadFood.Core.Constants
+@using MosnadFood.Web.Components.Auth
+@using MosnadFood.Web.Services.Auth
+@inject NavigationManager Navigation
+
+<div class="d-flex justify-content-center py-4 py-md-5">
+    <div class="w-100" style="max-width: 520px;">
+        <Card Title="الوصول إلى البوابة">
+            <div class="d-flex flex-column gap-3">
+                @if (User.Identity?.IsAuthenticated != true)
+                {
+                    <Alert Variant="AlertVariant.Info"
+                           Title="مطلوب تسجيل الدخول"
+                           Description="يلزم تسجيل الدخول للوصول إلى هذه الصفحة." />
+
+                    <div>
+                        <Button Variant="ButtonVariant.Primary" OnClick="GoToLogin">
+                            تسجيل الدخول
+                        </Button>
+                    </div>
+                }
+                else if (User.HasClaim(PortalPolicies.PasswordChangeClaim, "true"))
+                {
+                    <Alert Variant="AlertVariant.Warning"
+                           Title="تغيير كلمة المرور المؤقتة"
+                           Description="يجب تغيير كلمة المرور المؤقتة قبل المتابعة." />
+
+                    <div>
+                        <Button Variant="ButtonVariant.Primary"
+                                OnClick="@(() => Navigation.NavigateTo(AuthRedirectResolver.ChangePasswordRoute, replace: true))">
+                            تغيير كلمة المرور
+                        </Button>
+                    </div>
+                }
+                else
+                {
+                    <Alert Variant="AlertVariant.Danger"
+                           Title="غير مصرح بالوصول"
+                           Description="ليست لديك صلاحية الوصول إلى هذه البوابة." />
+
+                    <div class="d-flex flex-wrap gap-2">
+                        <Button Variant="ButtonVariant.Primary" OnClick="GoToHomePortal">
+                            الانتقال لبوابتي
+                        </Button>
+                        <LogoutButton Variant="ButtonVariant.Outline" />
+                    </div>
+                }
+            </div>
+        </Card>
+    </div>
+</div>
+
 @code {
     [Parameter, EditorRequired] public ClaimsPrincipal User { get; set; } = new();
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        if (User.Identity?.IsAuthenticated != true)
+        {
+            GoToLogin();
+        }
+        else if (User.HasClaim(PortalPolicies.PasswordChangeClaim, "true"))
+        {
+            Navigation.NavigateTo(AuthRedirectResolver.ChangePasswordRoute, replace: true);
+        }
+    }
+
+    private void GoToLogin()
+    {
+        var relative = "/" + Navigation.ToBaseRelativePath(Navigation.Uri).TrimStart('/');
+        var safeReturn = AuthRedirectResolver.SanitizeLocalReturnUrl(relative);
+        var url = safeReturn is null
+            ? AuthRedirectResolver.LoginRoute
+            : $"{AuthRedirectResolver.LoginRoute}?returnUrl={Uri.EscapeDataString(safeReturn)}";
+
+        Navigation.NavigateTo(url, replace: true);
+    }
+
+    private void GoToHomePortal()
+    {
+        var destination = User.IsInRole(RoleNames.Admin)
+            ? AuthRedirectResolver.AdminHomeRoute
+            : AuthRedirectResolver.EmployeeHomeRoute;
+        Navigation.NavigateTo(destination, replace: true);
+    }
 }

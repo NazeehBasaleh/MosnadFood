@@ -1,0 +1,33 @@
+@namespace MosnadFood.Web.Components.Auth
+@using MosnadFood.Web.Services.Api
+@using MosnadFood.Web.Services.Auth
+@inject IAuthWorkflowService AuthWorkflowService
+@inject NavigationManager Navigation
+
+<Button Variant="@Variant"
+        Size="@Size"
+        Disabled="@_guard.IsSubmitting"
+        OnClick="HandleLogoutAsync">
+    @if (_guard.IsSubmitting)
+    {
+        <Spinner Size="ComponentSize.Sm" DataIcon="inline-start" />
+        <span>جارٍ الخروج...</span>
+    }
+    else
+    {
+        <span>تسجيل الخروج</span>
+    }
+</Button>
+
+@code {
+    private readonly AsyncSubmitGuard _guard = new();
+
+    [Parameter] public ButtonVariant Variant { get; set; } = ButtonVariant.Outline;
+    [Parameter] public ComponentSize Size { get; set; } = ComponentSize.Sm;
+
+    private Task HandleLogoutAsync() => _guard.TryExecuteAsync(async () =>
+    {
+        var signOutUrl = await AuthWorkflowService.LogoutAsync();
+        Navigation.NavigateTo(signOutUrl, forceLoad: true);
+    });
+}

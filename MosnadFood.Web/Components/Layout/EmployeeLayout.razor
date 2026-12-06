@@ -1,11 +1,109 @@
 @inherits LayoutComponentBase
-@layout MainLayout
-<section aria-label="بوابة الموظف" class="portal-employee">
-    <nav aria-label="التنقل بين البوابات" class="d-flex flex-wrap gap-3 mb-4">
-        <NavLink class="mf-link" href="employee/today">غداء اليوم</NavLink>
-        <AuthorizeView Policy="@PortalPolicies.Administration">
-            <NavLink class="mf-link" href="admin/dashboard">بوابة الإدارة</NavLink>
-        </AuthorizeView>
+@using MosnadFood.Web.Components.Auth
+@using MosnadFood.Web.Services.Auth
+@using MosnadFood.Web.Services.Navigation
+@inject NavigationManager Navigation
+
+<AuthCircuitGuard />
+
+<div class="mf-emp-shell">
+    <header class="mf-emp-header">
+        <div class="container py-2 py-md-3 d-flex align-items-center justify-content-between gap-2">
+            <div class="d-flex align-items-center gap-3 min-width-0">
+                <a class="mf-link d-inline-flex align-items-center gap-2 text-decoration-none"
+                   href="/employee/today">
+                    <span class="rounded-3 px-2 py-1 text-white fw-bold"
+                          style="background: var(--mf-brand-gradient); font-size: var(--mf-text-xs);">
+                        مسند فود
+                    </span>
+                    <span class="fw-semibold text-truncate" style="color: var(--mf-text-primary);">
+                        @CurrentPageTitle
+                    </span>
+                </a>
+
+                <nav class="mf-emp-desktop-nav" aria-label="تنقل بوابة الموظف">
+                    @foreach (var item in PortalNavigationRegistry.EmployeeNavItems)
+                    {
+                        var active = PortalNavigationRegistry.IsItemActive(item, CurrentPath);
+                        @if (item.IsImplemented)
+                        {
+                            <a class="mf-pill text-decoration-none @(active ? "is-active" : null)"
+                               href="@item.Href"
+                               aria-current="@(active ? "page" : null)">
+                                @item.TitleAr
+                            </a>
+                        }
+                        else
+                        {
+                            <span class="mf-pill opacity-75"
+                                  aria-disabled="true"
+                                  title="@($"{item.TitleAr} — قريباً")">
+                                <span>@item.TitleAr</span>
+                                <Badge Variant="BadgeVariant.Neutral">قريباً</Badge>
+                            </span>
+                        }
+                    }
+                </nav>
+            </div>
+
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <AuthorizeView Policy="@PortalPolicies.Administration">
+                    <Button Class="d-none d-sm-inline-flex"
+                            Variant="ButtonVariant.Soft"
+                            Size="ComponentSize.Sm"
+                            OnClick="@(() => Navigation.NavigateTo("/admin/dashboard"))">
+                        بوابة الإدارة
+                    </Button>
+                </AuthorizeView>
+                <PortalAccountMenu IsAdminPortal="false" />
+            </div>
+        </div>
+    </header>
+
+    <main class="mf-emp-main">
+        <ErrorBoundary @key="Navigation.Uri">
+            <ChildContent>@Body</ChildContent>
+            <ErrorContent>
+                <Alert Variant="AlertVariant.Danger"
+                       Title="تعذّر عرض الصفحة"
+                       Description="حدث خطأ غير متوقع أثناء عرض هذه الواجهة. يرجى إعادة التحميل والمحاولة مجدداً." />
+            </ErrorContent>
+        </ErrorBoundary>
+    </main>
+
+    <nav class="mf-bottom-nav" aria-label="التنقل السفلي للموظف">
+        @foreach (var item in PortalNavigationRegistry.EmployeeNavItems)
+        {
+            var active = PortalNavigationRegistry.IsItemActive(item, CurrentPath);
+            @if (item.IsImplemented)
+            {
+                <a class="mf-bottom-nav__item @(active ? "is-active" : null)"
+                   href="@item.Href"
+                   aria-current="@(active ? "page" : null)">
+                    <NavIcon Icon="item.Icon" />
+                    <span>@item.TitleAr</span>
+                </a>
+            }
+            else
+            {
+                <span class="mf-bottom-nav__item is-planned"
+                      aria-disabled="true"
+                      title="@($"{item.TitleAr} — قريباً")">
+                    <NavIcon Icon="item.Icon" />
+                    <span>@item.TitleAr · قريباً</span>
+                </span>
+            }
+        }
     </nav>
-    @Body
-</section>
+
+    <SnackbarHost HasBottomNav="true" />
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    تعذّر إكمال العملية. <a href="." class="reload">إعادة التحميل</a>
+</div>
+
+@code {
+    private string CurrentPath => PortalNavigationRegistry.NormalizeRelativePath(Navigation.Uri);
+    private string CurrentPageTitle => PortalNavigationRegistry.ResolveEmployeePageTitle(CurrentPath);
+}

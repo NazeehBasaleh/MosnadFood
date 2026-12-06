@@ -2,8 +2,10 @@ using System.Data;
 using Microsoft.EntityFrameworkCore;
 using MasnadFood.Api.Infrastructure.Auditing;
 using MasnadFood.Api.Infrastructure.Errors;
+using MasnadFood.Api.Infrastructure.Media;
 using MasnadFood.Api.Infrastructure.Persistence;
 using MasnadFood.Api.Infrastructure.Security;
+using MasnadFood.Core.Constants;
 using MasnadFood.Core.Contracts.Menu;
 using MasnadFood.Core.Contracts.Validation;
 using MasnadFood.Core.Entities;
@@ -34,11 +36,27 @@ public interface IFoodCategoriesService
         int categoryId,
         SetFoodCategoryStatusRequestDto request,
         CancellationToken cancellationToken);
+
+    Task<FoodCategoryDto> SetImageAsync(
+        Guid actorAdminId,
+        int categoryId,
+        Stream imageStream,
+        string? contentType,
+        ImageCropRegion? cropRegion,
+        CancellationToken cancellationToken);
+
+    Task<FoodCategoryDto> RemoveImageAsync(
+        Guid actorAdminId,
+        int categoryId,
+        CancellationToken cancellationToken);
 }
 
 public sealed class FoodCategoriesService(
     ApplicationDbContext dbContext,
     IAdminActorValidator adminActorValidator,
+    IImageProcessingService imageProcessingService,
+    IImageStorageService imageStorageService,
+    IImageUrlResolver imageUrlResolver,
     IAuditWriter auditWriter) : IFoodCategoriesService
 {
     public async Task<IReadOnlyList<FoodCategoryDto>> GetAllAsync(
@@ -226,14 +244,138 @@ public sealed class FoodCategoriesService(
         return MapDto(category);
     }
 
+    public async Task<FoodCategoryDto> SetImageAsync(
+        Guid actorAdminId,
+        int categoryId,
+        Stream imageStream,
+        string? contentType,
+        ImageCropRegion? cropRegion,
+        CancellationToken cancellationToken)
+    {
+        var processed = await imageProcessingService.ValidateAndProcessAsync(
+            imageStream,
+            contentType,
+            cropRegion,
+            cancellationToken);
+
+        var newImagePath = await imageStorageService.SaveAsync(
+            ImageUploadDefaults.CategoriesFolder,
+            processed.Content,
+            processed.FileExtension,
+            cancellationToken);
+
+        string? oldImagePath = null;
+        try
+        {
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+
+            await AppLockHelper.AcquireSharedTransactionLockAsync(
+                dbContext,
+                AppLockResources.UserSecurity(actorAdminId),
+                cancellationToken);
+
+            await AppLockHelper.AcquireExclusiveTransactionLockAsync(
+                dbContext,
+                AppLockResources.MenuCatalog,
+                cancellationToken);
+
+            await adminActorValidator.ValidateActingAdministratorInTransactionAsync(actorAdminId, cancellationToken);
+
+            var category = await dbContext.FoodCategories
+                .SingleOrDefaultAsync(c => c.Id == categoryId, cancellationToken)
+                ?? throw new ResourceNotFoundException($"Food category '{categoryId}' was not found.");
+
+            oldImagePath = category.ImagePath;
+            category.ImagePath = newImagePath;
+
+            auditWriter.StageUserEvent(
+                actorAdminId,
+                "FoodCategoryImageUpdated",
+                nameof(FoodCategory),
+                category.Id.ToString(),
+                oldValues: new { imagePath = oldImagePath },
+                newValues: new { imagePath = newImagePath });
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
+            if (!string.IsNullOrWhiteSpace(oldImagePath) &&
+                !string.Equals(oldImagePath, newImagePath, StringComparison.Ordinal))
+            {
+                await imageStorageService.DeleteIfExistsAsync(oldImagePath, cancellationToken);
+            }
+
+            return MapDto(category);
+        }
+        catch
+        {
+            await imageStorageService.DeleteIfExistsAsync(newImagePath, CancellationToken.None);
+            throw;
+        }
+    }
+
+    public async Task<FoodCategoryDto> RemoveImageAsync(
+        Guid actorAdminId,
+        int categoryId,
+        CancellationToken cancellationToken)
+    {
+        string? oldImagePath;
+        FoodCategory category;
+
+        await using (var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken))
+        {
+            await AppLockHelper.AcquireSharedTransactionLockAsync(
+                dbContext,
+                AppLockResources.UserSecurity(actorAdminId),
+                cancellationToken);
+
+            await AppLockHelper.AcquireExclusiveTransactionLockAsync(
+                dbContext,
+                AppLockResources.MenuCatalog,
+                cancellationToken);
+
+            await adminActorValidator.ValidateActingAdministratorInTransactionAsync(actorAdminId, cancellationToken);
+
+            category = await dbContext.FoodCategories
+                .SingleOrDefaultAsync(c => c.Id == categoryId, cancellationToken)
+                ?? throw new ResourceNotFoundException($"Food category '{categoryId}' was not found.");
+
+            oldImagePath = category.ImagePath;
+            if (!string.IsNullOrWhiteSpace(oldImagePath))
+            {
+                category.ImagePath = null;
+
+                auditWriter.StageUserEvent(
+                    actorAdminId,
+                    "FoodCategoryImageRemoved",
+                    nameof(FoodCategory),
+                    category.Id.ToString(),
+                    oldValues: new { imagePath = oldImagePath },
+                    newValues: new { imagePath = (string?)null });
+
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        if (!string.IsNullOrWhiteSpace(oldImagePath))
+        {
+            await imageStorageService.DeleteIfExistsAsync(oldImagePath, cancellationToken);
+        }
+
+        return MapDto(category);
+    }
+
     internal static string NormalizeMenuName(string value) =>
         string.Join(' ', value.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
-    private static FoodCategoryDto MapDto(FoodCategory category) =>
+    private FoodCategoryDto MapDto(FoodCategory category) =>
         new(
             category.Id,
             category.Name,
             category.IsActive,
             ContractValidationHelper.FromUtcDateTime(category.CreatedAtUtc),
-            ContractValidationHelper.FromUtcDateTime(category.UpdatedAtUtc));
+            ContractValidationHelper.FromUtcDateTime(category.UpdatedAtUtc),
+            imageUrlResolver.Resolve(category.ImagePath));
 }

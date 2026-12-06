@@ -1,5 +1,25 @@
 @page "/auth/access-denied"
+@using MosnadFood.Web.Components.Auth
+@using MosnadFood.Web.Services.Auth
+@inject NavigationManager Navigation
+
 <PageTitle>الوصول غير مسموح — مسند فود</PageTitle>
-<h1>الوصول غير مسموح</h1>
-<p role="alert">ليست لديك صلاحية الوصول إلى هذه الصفحة.</p>
-<a class="mf-link" href="/">العودة للرئيسية</a>
+
+<div class="d-flex justify-content-center py-4 py-md-5">
+    <div class="w-100" style="max-width: 520px;">
+        <Card Title="الوصول غير مسموح" Description="صلاحية الحساب الحالي لا تغطي هذه الصفحة">
+            <div class="d-flex flex-column gap-3">
+                <Alert Variant="AlertVariant.Danger"
+                       Title="غير مصرح بالوصول"
+                       Description="ليست لديك صلاحية الوصول إلى هذه البوابة أو الإجراء المطلوب." />
+
+                <div class="d-flex flex-wrap gap-2">
+                    <Button Variant="ButtonVariant.Primary" OnClick="@(() => Navigation.NavigateTo("/"))">
+                        العودة للرئيسية
+                    </Button>
+                    <LogoutButton Variant="ButtonVariant.Outline" />
+                </div>
+            </div>
+        </Card>
+    </div>
+</div>

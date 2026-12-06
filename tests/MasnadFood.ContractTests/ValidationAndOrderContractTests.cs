@@ -32,6 +32,38 @@ public sealed class ValidationAndOrderContractTests
     }
 
     [Theory]
+    [InlineData("1234567")]
+    [InlineData("7777777")]
+    [InlineData("abcdefg")]
+    public void SimplifiedPasswordPolicy_AcceptsNumericOnlyAndSevenCharPasswords(string validPassword)
+    {
+        var changeDto = new ChangePasswordRequestDto("oldpass1", validPassword, validPassword);
+        var createDto = new CreateEmployeeRequestDto("Ali", "ali.user", "777000111", null, Gender.Male, "Employee", validPassword);
+        var resetDto = new ResetEmployeePasswordRequestDto(validPassword);
+
+        Assert.Empty(ContractValidationHelper.ValidateObjectGraph(changeDto));
+        Assert.Empty(ContractValidationHelper.ValidateObjectGraph(createDto));
+        Assert.Empty(ContractValidationHelper.ValidateObjectGraph(resetDto));
+    }
+
+    [Theory]
+    [InlineData("123456")]       // < 7 chars
+    [InlineData("كلمةمرور")]      // Arabic letters
+    [InlineData("١٢٣٤٥٦٧")]     // Arabic-Indic digits
+    [InlineData("۱۲۳۴۵۶۷")]     // Extended Arabic-Indic digits
+    [InlineData("pass١234")]    // Mixed Arabic-Indic digit
+    public void SimplifiedPasswordPolicy_RejectsTooShortArabicAndArabicIndicDigits(string invalidPassword)
+    {
+        var changeDto = new ChangePasswordRequestDto("oldpass1", invalidPassword, invalidPassword);
+        var createDto = new CreateEmployeeRequestDto("Ali", "ali.user", "777000111", null, Gender.Male, "Employee", invalidPassword);
+        var resetDto = new ResetEmployeePasswordRequestDto(invalidPassword);
+
+        Assert.NotEmpty(ContractValidationHelper.ValidateObjectGraph(changeDto));
+        Assert.NotEmpty(ContractValidationHelper.ValidateObjectGraph(createDto));
+        Assert.NotEmpty(ContractValidationHelper.ValidateObjectGraph(resetDto));
+    }
+
+    [Theory]
     [InlineData("not-base64!")]
     [InlineData("AQIDBAUG")] // 6 bytes
     [InlineData("AQIDBAUGBwgJ")] // 9 bytes

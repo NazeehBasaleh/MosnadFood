@@ -846,6 +846,84 @@ public sealed class AuthenticationIntegrationTests
         Assert.Equal(ApiErrorCodes.AuthPasswordChangeRequired, (await ReadProblemAsync(adminBlocked)).ErrorCode);
     }
 
+    [Fact]
+    public async Task SimplifiedPasswordPolicy_AllowsNumericOnlyAndRejectsArabicAcrossAllFlows()
+    {
+        await using var factory = new MasnadFoodApiFactory();
+        await using var dbHelper = new SqlServerAuthTestHelper(factory.Services);
+        var admin = await dbHelper.CreateTestUserAsync("adm_pwdpol", "7777777", true, false, RoleNames.Admin, RoleNames.Employee);
+        using var client = factory.CreateClient();
+
+        // Admin with 7-char repeated numeric-only password can authenticate
+        var adminLogin = await LoginViaApiAsync(client, admin.UserName!, "7777777");
+        Assert.False(string.IsNullOrWhiteSpace(adminLogin.AccessToken));
+
+        // 1. Employee creation rejects Arabic-Indic digits, Arabic letters, and < 7 chars -> AUTH_WEAK_PASSWORD
+        foreach (var badPwd in new[] { "123456", "كلمةمرور", "١٢٣٤٥٦٧" })
+        {
+            var badCreate = await SendJsonAsync(
+                client,
+                "/api/v1/employees",
+                new MasnadFood.Core.Contracts.Employees.CreateEmployeeRequestDto(
+                    "Policy Emp", $"emp_{Guid.NewGuid():N}"[..14], "777000111", null, Gender.Male, RoleNames.Employee, badPwd),
+                adminLogin.AccessToken);
+            Assert.Equal(HttpStatusCode.BadRequest, badCreate.StatusCode);
+            Assert.Equal(ApiErrorCodes.AuthWeakPassword, (await ReadProblemAsync(badCreate)).ErrorCode);
+        }
+
+        // 2. Employee creation succeeds with numeric-only 7-digit password
+        var empUserName = $"emp_{Guid.NewGuid():N}"[..14];
+        var createOk = await SendJsonAsync(
+            client,
+            "/api/v1/employees",
+            new MasnadFood.Core.Contracts.Employees.CreateEmployeeRequestDto(
+                "Numeric Pwd Emp", empUserName, "777000111", null, Gender.Male, RoleNames.Employee, "1234567"),
+            adminLogin.AccessToken);
+        Assert.Equal(HttpStatusCode.Created, createOk.StatusCode);
+        var createdEmp = await createOk.Content.ReadFromJsonAsync<MasnadFood.Core.Contracts.Employees.EmployeeDetailDto>(ContractJsonSerializerOptions.Default);
+        Assert.NotNull(createdEmp);
+
+        // 3. Password reset rejects Arabic-Indic digits & succeeds with numeric-only 7-digit password
+        var badReset = await SendJsonAsync(
+            client,
+            $"/api/v1/employees/{createdEmp.Id:D}/reset-password",
+            new MasnadFood.Core.Contracts.Employees.ResetEmployeePasswordRequestDto("١٢٣٤٥٦٧"),
+            adminLogin.AccessToken);
+        Assert.Equal(HttpStatusCode.BadRequest, badReset.StatusCode);
+        Assert.Equal(ApiErrorCodes.AuthWeakPassword, (await ReadProblemAsync(badReset)).ErrorCode);
+
+        var okReset = await SendJsonAsync(
+            client,
+            $"/api/v1/employees/{createdEmp.Id:D}/reset-password",
+            new MasnadFood.Core.Contracts.Employees.ResetEmployeePasswordRequestDto("7654321"),
+            adminLogin.AccessToken);
+        Assert.Equal(HttpStatusCode.NoContent, okReset.StatusCode);
+
+        // 4. Employee logs in with reset password -> rejects Arabic password change -> accepts numeric-only change
+        var empLogin = await LoginViaApiAsync(client, empUserName, "7654321");
+        var badChange = await SendJsonAsync(
+            client,
+            "/api/v1/auth/change-password",
+            new ChangePasswordRequestDto("7654321", "باسوورد1", "باسوورد1"),
+            empLogin.AccessToken);
+        Assert.Equal(HttpStatusCode.BadRequest, badChange.StatusCode);
+        Assert.Equal(ApiErrorCodes.AuthWeakPassword, (await ReadProblemAsync(badChange)).ErrorCode);
+
+        var okChange = await SendJsonAsync(
+            client,
+            "/api/v1/auth/change-password",
+            new ChangePasswordRequestDto("7654321", "1122334", "1122334"),
+            empLogin.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, okChange.StatusCode);
+
+        // 5. Bootstrap enforces the same Arabic-character / length rules
+        await using var scope = factory.Services.CreateAsyncScope();
+        var bootstrapService = scope.ServiceProvider.GetRequiredService<MasnadFood.Api.Features.Auth.InitialAdminBootstrapService>();
+        await Assert.ThrowsAsync<ArgumentException>(() => bootstrapService.CreateInitialAdminAsync(
+            new MasnadFood.Api.Features.Auth.InitialAdminBootstrapRequest(
+                "boot_bad", "Bad Boot", "777000111", Gender.Male, "١٢٣٤٥٦٧", "MasnadFood_Test")));
+    }
+
     // ==================== HTTP HELPERS ====================
 
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, string bearerToken)

@@ -1,20 +1,72 @@
 @page "/"
+@using MosnadFood.Web.Services.Auth
+@inject IAuthWorkflowService AuthWorkflowService
+@inject IAuthSessionAccessor SessionAccessor
+@inject NavigationManager Navigation
+
 <PageTitle>مسند فود</PageTitle>
-<h1>مسند فود</h1>
-<p>وجبات الغداء لموظفي مسند.</p>
-<AuthorizeView>
-    <Authorized>
-        @if (context.User.HasClaim(PortalPolicies.PasswordChangeClaim, "true"))
+
+<div class="d-flex justify-content-center py-4 py-md-5">
+    <div class="w-100" style="max-width: 520px;">
+        <Card Title="مسند فود" Description="بوابة وجبات الغداء اليومية لموظفي مسند">
+            <AuthorizeView>
+                <Authorized>
+                    @if (context.User.HasClaim(PortalPolicies.PasswordChangeClaim, "true"))
+                    {
+                        <Alert Variant="AlertVariant.Warning"
+                               Title="تحديث كلمة المرور"
+                               Description="يرجى تعيين كلمة مرور دائمة قبل استخدام البوابة." />
+                        <div class="mt-3">
+                            <Button Variant="ButtonVariant.Primary"
+                                    OnClick="@(() => Navigation.NavigateTo(AuthRedirectResolver.ChangePasswordRoute))">
+                                تغيير كلمة المرور المؤقتة
+                            </Button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="d-flex flex-wrap gap-2">
+                            <AuthorizeView Policy="@PortalPolicies.Administration" Context="adminState">
+                                <Button Variant="ButtonVariant.Primary"
+                                        OnClick="@(() => Navigation.NavigateTo(AuthRedirectResolver.AdminHomeRoute))">
+                                    بوابة الإدارة
+                                </Button>
+                            </AuthorizeView>
+                            <Button Variant="ButtonVariant.Outline"
+                                    OnClick="@(() => Navigation.NavigateTo(AuthRedirectResolver.EmployeeHomeRoute))">
+                                بوابة الموظف (طلبي الشخصي)
+                            </Button>
+                        </div>
+                    }
+                </Authorized>
+                <NotAuthorized>
+                    <p class="mf-body-sm mb-3">قم بتسجيل الدخول بحسابك المؤسسي للوصول إلى قائمة الغداء اليومية أو إدارة الطلبات.</p>
+                    <Button Variant="ButtonVariant.Primary"
+                            OnClick="@(() => Navigation.NavigateTo(AuthRedirectResolver.LoginRoute))">
+                        تسجيل الدخول
+                    </Button>
+                </NotAuthorized>
+            </AuthorizeView>
+        </Card>
+    </div>
+</div>
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
         {
-            <a class="mf-link" href="auth/change-password">تغيير كلمة المرور المؤقتة</a>
+            return;
+        }
+
+        if (await AuthWorkflowService.EnsureCircuitInitializedAsync() &&
+            SessionAccessor.Current.User is { } user)
+        {
+            Navigation.NavigateTo(AuthRedirectResolver.GetDefaultHomeRoute(user), replace: true);
         }
         else
         {
-            <a class="mf-link" href="employee/today">طلبي الشخصي</a>
-            <AuthorizeView Policy="@PortalPolicies.Administration" Context="adminState">
-                <p><a class="mf-link" href="admin/dashboard">بوابة الإدارة</a></p>
-            </AuthorizeView>
+            Navigation.NavigateTo(AuthRedirectResolver.LoginRoute, replace: true);
         }
-    </Authorized>
-    <NotAuthorized><a class="mf-link" href="auth/login">تسجيل الدخول</a></NotAuthorized>
-</AuthorizeView>
+    }
+}

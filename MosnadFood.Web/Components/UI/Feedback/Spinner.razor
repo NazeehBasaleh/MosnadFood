@@ -1,0 +1,26 @@
+@namespace MosnadFood.Web.Components.UI.Feedback
+@using MosnadFood.Web.Components.UI.Core
+
+<span class="@ComputedClass"
+      role="status"
+      aria-label="@AriaLabel"
+      data-icon="@DataIcon"
+      @attributes="ForwardedAttributes">
+</span>
+
+@code {
+    [Parameter] public ComponentSize Size { get; set; } = ComponentSize.Md;
+    [Parameter] public string AriaLabel { get; set; } = "جاري التحميل...";
+    [Parameter] public string? DataIcon { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IReadOnlyDictionary<string, object>? ForwardedAttributes =>
+        ComponentCss.WithoutClassAndReserved(AdditionalAttributes, "role", "aria-label", "data-icon");
+
+    private string ComputedClass => ComponentCss.Combine(
+        "mf-spinner",
+        ComponentCss.SizeClass("mf-spinner", Size),
+        Class,
+        ComponentCss.ExtractClass(AdditionalAttributes));
+}

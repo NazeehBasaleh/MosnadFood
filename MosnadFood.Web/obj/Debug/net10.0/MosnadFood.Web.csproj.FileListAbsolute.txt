@@ -79,7 +79,6 @@ c:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\Mos
 c:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\MosnadFood.Web.genruntimeconfig.cache
 c:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\ref\MosnadFood.Web.dll
 C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\MosnadFood.Web.sourcelink.json
-C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\compressed\hvm560sz9c-{0}-0zqd9lwju8-0zqd9lwju8.gz
 C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\bin\Debug\net10.0\MasnadFood.Core.dll
 C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\bin\Debug\net10.0\MasnadFood.Core.pdb
 C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\MosnadFood.Web.csproj.AssemblyReference.cache
@@ -88,3 +87,12 @@ C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\bin\Debug\net10.0\app
 C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\compressed\lntr2nvd29-{0}-pmmf4ubt8u-pmmf4ubt8u.gz
 C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\compressed\vgsal33vew-{0}-pmmf4ubt8u-pmmf4ubt8u.gz
 C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\compressed\gjbj01zzt5-{0}-x45p5zxeaf-x45p5zxeaf.gz
+C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\compressed\592n9b4mps-{0}-6tzeefkw7k-6tzeefkw7k.gz
+C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\compressed\l1h9dgfnro-{0}-vfwm3r2q4q-vfwm3r2q4q.gz
+C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\compressed\n0c2rwkj87-{0}-erm11j86bw-erm11j86bw.gz
+C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\compressed\omaz365abl-{0}-xnb6su6pg6-xnb6su6pg6.gz
+C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\compressed\prdug9qf3c-{0}-gvhkh7g731-gvhkh7g731.gz
+C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\compressed\itvus822dg-{0}-efxjhwljlw-efxjhwljlw.gz
+C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\compressed\x1wukmlozr-{0}-wlppvqz8qv-wlppvqz8qv.gz
+C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\compressed\hvm560sz9c-{0}-99a7vzjige-99a7vzjige.gz
+C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\compressed\hykhnb203t-{0}-k06vcsvk56-k06vcsvk56.gz

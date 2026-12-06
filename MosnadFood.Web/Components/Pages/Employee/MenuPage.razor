@@ -1,0 +1,233 @@
+@page "/employee/menu"
+@using MasnadFood.Core.Contracts.DailySessions
+@using MasnadFood.Core.Contracts.Menu
+@using MosnadFood.Web.Services.Employee
+@using MosnadFood.Web.Services.Errors
+@implements IDisposable
+@inject IEmployeeOrderingApiClient OrderingApiClient
+@inject EmployeeCartState CartState
+@inject NavigationManager Navigation
+
+<PageTitle>قائمة الطعام — مسند فود</PageTitle>
+
+<div class="d-flex flex-column gap-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <h1 class="mf-h2 mb-1">قائمة الطعام اليومية</h1>
+            <p class="mf-body-sm mb-0">الأصناف المتاحة حالياً من المطعم المعتمد.</p>
+        </div>
+
+        <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="LoadMenuAsync" Disabled="@_isLoading">
+            تحديث القائمة
+        </Button>
+    </div>
+
+    @if (_error is not null)
+    {
+        <Alert Variant="AlertVariant.Danger"
+               Title="تعذّر تحميل قائمة الطعام"
+               Description="@_error.UserMessageAr" />
+    }
+
+    @if (!_isLoading && !CanMutateCart)
+    {
+        <Alert Variant="AlertVariant.Warning"
+               Title="التصفح للقراءة فقط"
+               Description="@(CartState.Session?.CanOrder == true ? "حالة طلبك الحالي لا تسمح بتعديل الأصناف من القائمة مباشرة؛ راجع السلة." : "جلسة الطلبات غير مفتوحة حالياً أو الحساب غير مؤهل للطلب اليوم.")" />
+    }
+
+    @if (_isLoading)
+    {
+        <div class="row g-3">
+            @for (var i = 0; i < 4; i++)
+            {
+                <div class="col-12 col-md-6">
+                    <Skeleton Variant="SkeletonVariant.Rect" />
+                </div>
+            }
+        </div>
+    }
+    else if (CartState.Menu is null || CartState.Menu.Categories.Count == 0)
+    {
+        <EmptyState Title="لا توجد أصناف متاحة حالياً"
+                    Description="قد تكون التصنيفات معطّلة أو جميع الأصناف غير متوفرة مؤقتاً." />
+    }
+    else
+    {
+        <div class="d-flex flex-column gap-3">
+            <SearchField Placeholder="ابحث في قائمة اليوم..."
+                         @bind-Value="_search" />
+
+            <div class="d-flex flex-wrap gap-2" role="tablist" aria-label="تصنيفات القائمة">
+                <button type="button"
+                        class="@($"mf-pill {(_selectedCategoryId is null ? "is-active" : null)}")"
+                        @onclick="() => _selectedCategoryId = null">
+                    الكل
+                </button>
+                @foreach (var category in CartState.Menu.Categories)
+                {
+                    <button type="button"
+                            class="@($"mf-pill {(_selectedCategoryId == category.CategoryId ? "is-active" : null)}")"
+                            @onclick="() => _selectedCategoryId = category.CategoryId">
+                        @category.CategoryName
+                    </button>
+                }
+            </div>
+        </div>
+
+        var filteredGroups = GetFilteredGroups().ToList();
+        @if (filteredGroups.Count == 0)
+        {
+            <EmptyState Title="لا توجد أصناف مطابقة للبحث"
+                        Description="جرّب مسح نص البحث أو اختيار تصنيف آخر." />
+        }
+        else
+        {
+            @foreach (var group in filteredGroups)
+            {
+                <section class="d-flex flex-column gap-3">
+                    <div class="d-flex align-items-center gap-2">
+                        @if (!string.IsNullOrWhiteSpace(group.ImageUrl))
+                        {
+                            <MenuImage ImageUrl="@group.ImageUrl" Alt="@group.CategoryName" Compact="true" />
+                        }
+                        <h2 class="mf-h4 mb-0">@group.CategoryName</h2>
+                    </div>
+                    <div class="row g-3">
+                        @foreach (var item in group.Items)
+                        {
+                            <div class="col-12 col-md-6 col-lg-4">
+                                <FoodCard Item="@item"
+                                          CategoryName="@group.CategoryName"
+                                          CurrencyCode="@CartState.Menu.CurrencyCode"
+                                          Quantity="@CartState.GetQuantity(item.Id)"
+                                          Disabled="@(!CanMutateCart)"
+                                          OnQuantityChanged="@(qty => CartState.SetItemQuantity(item, qty))" />
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
+        }
+    }
+
+    @if (CartState.TotalItemCount > 0)
+    {
+        var estimate = CartState.GetEstimate();
+        <div class="mf-cart-sticky">
+            <Card Promo="true">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <div class="d-flex flex-column">
+                        <span class="fw-bold">السلة: @CartState.TotalItemCount أصناف</span>
+                        <span class="small" dir="ltr">
+                            التقدير: @EmployeeStatusFormatting.FormatMoney(estimate.EstimatedTotal, CartState.Menu?.CurrencyCode ?? "YER")
+                        </span>
+                    </div>
+                    <Button Variant="ButtonVariant.Secondary"
+                            OnClick="@(() => Navigation.NavigateTo("/employee/cart"))">
+                        مراجعة السلة والطلب
+                    </Button>
+                </div>
+            </Card>
+        </div>
+    }
+</div>
+
+@code {
+    private bool _isLoading = true;
+    private ApiError? _error;
+    private int? _selectedCategoryId;
+    private string? _search;
+
+    private bool CanMutateCart
+    {
+        get
+        {
+            if (CartState.Session?.CanOrder != true)
+            {
+                return false;
+            }
+
+            return CartState.TodayOrder is null ||
+                   CartState.TodayOrder.Order is null ||
+                   CartState.TodayOrder.CanEditDraft ||
+                   CartState.TodayOrder.CanReviseAndSubmit;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        CartState.StateChanged += HandleStateChanged;
+        await LoadMenuAsync();
+    }
+
+    private async Task LoadMenuAsync()
+    {
+        _isLoading = true;
+        _error = null;
+
+        try
+        {
+            var sessionResult = await OrderingApiClient.GetCurrentSessionAsync();
+            if (sessionResult.IsFailure || sessionResult.Value is null)
+            {
+                _error = sessionResult.Error;
+                return;
+            }
+
+            var menuResult = await OrderingApiClient.GetActiveMenuAsync();
+            if (menuResult.IsFailure || menuResult.Value is null)
+            {
+                _error = menuResult.Error;
+                return;
+            }
+
+            var todayOrder = CartState.TodayOrder;
+            if (todayOrder is null && (sessionResult.Value.IsCurrentUserEligible || sessionResult.Value.MyOrderId.HasValue))
+            {
+                var todayRes = await OrderingApiClient.GetMyTodayAsync();
+                if (todayRes.IsSuccess)
+                {
+                    todayOrder = todayRes.Value;
+                }
+            }
+
+            CartState.ApplyServerSnapshot(sessionResult.Value, todayOrder, menuResult.Value);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private IEnumerable<MenuCategoryGroupDto> GetFilteredGroups()
+    {
+        if (CartState.Menu is null)
+        {
+            yield break;
+        }
+
+        var term = string.IsNullOrWhiteSpace(_search) ? null : _search.Trim();
+
+        foreach (var category in CartState.Menu.Categories)
+        {
+            if (_selectedCategoryId.HasValue && category.CategoryId != _selectedCategoryId.Value)
+            {
+                continue;
+            }
+
+            var matchingItems = term is null
+                ? category.Items
+                : category.Items.Where(i => i.Name.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
+
+            if (matchingItems.Count > 0)
+            {
+                yield return category with { Items = matchingItems };
+            }
+        }
+    }
+
+    private void HandleStateChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => CartState.StateChanged -= HandleStateChanged;
+}

@@ -1,0 +1,98 @@
+@namespace MosnadFood.Web.Components.UI.Feedback
+@using MosnadFood.Web.Components.UI.Icons
+@using MosnadFood.Web.Services.Notifications
+
+<div class="@RootClass"
+     role="@EffectiveRole"
+     aria-live="@EffectiveAriaLive"
+     aria-atomic="true"
+     data-severity="@SeverityToken"
+     data-state="@(Item.IsClosing ? "closing" : "open")">
+    <span class="mf-snackbar__icon" aria-hidden="true">
+        <IconsaxIcon Name="@SeverityIcon" Class="mf-snackbar__svg" />
+    </span>
+
+    <div class="mf-snackbar__content">
+        @if (!string.IsNullOrWhiteSpace(Item.Title))
+        {
+            <div class="mf-snackbar__title">@Item.Title</div>
+        }
+        <p class="mf-snackbar__message">@Item.Message</p>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Item.ActionText) && Item.OnActionAsync is not null)
+    {
+        <button type="button"
+                class="mf-snackbar__action"
+                disabled="@_isRunningAction"
+                @onclick="HandleActionAsync">
+            @Item.ActionText
+        </button>
+    }
+
+    @if (Item.Dismissible)
+    {
+        <button type="button"
+                class="mf-snackbar__close"
+                aria-label="إغلاق الإشعار"
+                @onclick="HandleDismissAsync">
+            <IconsaxIcon Name="IconsaxIconName.Close" Class="mf-snackbar__close-svg" />
+        </button>
+    }
+</div>
+
+@code {
+    private bool _isRunningAction;
+
+    [Parameter, EditorRequired] public SnackbarItem Item { get; set; } = default!;
+    [Parameter] public EventCallback<Guid> OnDismiss { get; set; }
+
+    private string SeverityToken => Item.Severity switch
+    {
+        SnackbarSeverity.Success => "success",
+        SnackbarSeverity.Error => "error",
+        SnackbarSeverity.Warning => "warning",
+        _ => "info"
+    };
+
+    private string EffectiveRole => Item.Severity is SnackbarSeverity.Error or SnackbarSeverity.Warning
+        ? "alert"
+        : "status";
+
+    private string EffectiveAriaLive => Item.Severity is SnackbarSeverity.Error or SnackbarSeverity.Warning
+        ? "assertive"
+        : "polite";
+
+    private IconsaxIconName SeverityIcon => Item.Severity switch
+    {
+        SnackbarSeverity.Success => IconsaxIconName.TickCircle,
+        SnackbarSeverity.Error => IconsaxIconName.CloseCircle,
+        SnackbarSeverity.Warning => IconsaxIconName.Warning2,
+        _ => IconsaxIconName.InfoCircle
+    };
+
+    private string RootClass => Item.IsClosing
+        ? $"mf-snackbar mf-snackbar--{SeverityToken} is-closing"
+        : $"mf-snackbar mf-snackbar--{SeverityToken}";
+
+    private async Task HandleActionAsync()
+    {
+        if (_isRunningAction || Item.OnActionAsync is null)
+        {
+            return;
+        }
+
+        _isRunningAction = true;
+        try
+        {
+            await Item.OnActionAsync();
+            await OnDismiss.InvokeAsync(Item.Id);
+        }
+        finally
+        {
+            _isRunningAction = false;
+        }
+    }
+
+    private Task HandleDismissAsync() => OnDismiss.InvokeAsync(Item.Id);
+}

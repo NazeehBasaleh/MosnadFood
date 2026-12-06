@@ -1,0 +1,114 @@
+@namespace MosnadFood.Web.Components.UI.Feedback
+@using MosnadFood.Web.Components.UI.Actions
+@using MosnadFood.Web.Components.UI.Core
+
+<div class="@ComputedClass"
+     role="@EffectiveRole"
+     aria-live="@(Variant == AlertVariant.Danger || Variant == AlertVariant.Warning ? "assertive" : "polite")"
+     @attributes="ForwardedAttributes">
+    <span class="mf-alert__icon" aria-hidden="true">
+        @if (IconTemplate is not null)
+        {
+            @IconTemplate
+        }
+        else if (Variant == AlertVariant.Success)
+        {
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                <polyline points="22 4 12 14.01 9 11.01" />
+            </svg>
+        }
+        else if (Variant == AlertVariant.Warning)
+        {
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                <line x1="12" y1="9" x2="12" y2="13" />
+                <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+        }
+        else if (Variant == AlertVariant.Danger)
+        {
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="15" y1="9" x2="9" y2="15" />
+                <line x1="9" y1="9" x2="15" y2="15" />
+            </svg>
+        }
+        else
+        {
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="16" x2="12" y2="12" />
+                <line x1="12" y1="8" x2="12.01" y2="8" />
+            </svg>
+        }
+    </span>
+
+    <div class="mf-alert__body">
+        @if (!string.IsNullOrWhiteSpace(Title))
+        {
+            <div class="mf-alert__title">@Title</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(Description))
+        {
+            <p class="mf-alert__description">@Description</p>
+        }
+        @if (ChildContent is not null)
+        {
+            <div class="mf-alert__description">@ChildContent</div>
+        }
+    </div>
+
+    @if (ActionTemplate is not null || Dismissible)
+    {
+        <div class="mf-alert__actions">
+            @ActionTemplate
+            @if (Dismissible)
+            {
+                <IconButton Variant="ButtonVariant.Ghost"
+                            Size="ComponentSize.Sm"
+                            AriaLabel="@DismissLabel"
+                            OnClick="OnDismiss">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18" />
+                        <line x1="6" y1="6" x2="18" y2="18" />
+                    </svg>
+                </IconButton>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public AlertVariant Variant { get; set; } = AlertVariant.Info;
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public bool Dismissible { get; set; }
+    [Parameter] public string DismissLabel { get; set; } = "إغلاق التنبيه";
+    [Parameter] public EventCallback OnDismiss { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? IconTemplate { get; set; }
+    [Parameter] public RenderFragment? ActionTemplate { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IReadOnlyDictionary<string, object>? ForwardedAttributes =>
+        ComponentCss.WithoutClassAndReserved(AdditionalAttributes, "role");
+
+    private string EffectiveRole => Variant is AlertVariant.Warning or AlertVariant.Danger ? "alert" : "status";
+
+    private string VariantClass => Variant switch
+    {
+        AlertVariant.Info => "mf-alert--info",
+        AlertVariant.Success => "mf-alert--success",
+        AlertVariant.Warning => "mf-alert--warning",
+        AlertVariant.Danger => "mf-alert--danger",
+        _ => "mf-alert--info"
+    };
+
+    private string ComputedClass => ComponentCss.Combine(
+        "mf-alert",
+        VariantClass,
+        Class,
+        ComponentCss.ExtractClass(AdditionalAttributes));
+}

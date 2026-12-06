@@ -1,0 +1,267 @@
+@page "/dev/components"
+@using System.ComponentModel.DataAnnotations
+@inject IWebHostEnvironment HostEnvironment
+
+<PageTitle>معرض المكونات | مسند فود</PageTitle>
+
+@if (!HostEnvironment.IsDevelopment())
+{
+    <EmptyState Title="الصفحة غير متاحة"
+                Description="معرض المكونات متاح في بيئة التطوير فقط." />
+}
+else
+{
+    <div class="@(_darkPreview ? "mf-dark p-4 rounded-4" : "p-4")"
+         style="background-color: var(--mf-bg-canvas); color: var(--mf-text-primary); max-width: var(--mf-container-max); margin-inline: auto;">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+            <div>
+                <h1 class="mf-h2">معرض المكونات المشتركة (FE-02)</h1>
+                <p class="mf-body-sm mt-1">مكونات Blazor أصلية مبنية بنظام التوكن <code>--mf-*</code> و<code>.mf-*</code> (بيئة التطوير فقط).</p>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <Badge Variant="BadgeVariant.Open">Development Only</Badge>
+                <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="ToggleThemePreview">
+                    @(_darkPreview ? "المظهر الفاتح" : "معاينة الداكن")
+                </Button>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-12 col-lg-6">
+                <Card Title="الأزرار (Button &amp; IconButton)"
+                      Description="الأحجام والحالات والمتغيرات المتاحة مع دعم التحميل">
+                    <ChildContent>
+                        <div class="d-flex flex-wrap gap-2 mb-3">
+                            <Button Variant="ButtonVariant.Primary" OnClick="SimulateLoadingAsync" Disabled="@_isBusy">
+                                @if (_isBusy)
+                                {
+                                    <Spinner Size="ComponentSize.Sm" DataIcon="inline-start" />
+                                    <span>جاري التنفيذ...</span>
+                                }
+                                else
+                                {
+                                    <span>اعتماد الطلب</span>
+                                }
+                            </Button>
+                            <Button Variant="ButtonVariant.Secondary">ثانوي</Button>
+                            <Button Variant="ButtonVariant.Soft">ناعم</Button>
+                            <Button Variant="ButtonVariant.Outline">محدد</Button>
+                            <Button Variant="ButtonVariant.Ghost">شفاف</Button>
+                            <Button Variant="ButtonVariant.Danger">رفض</Button>
+                        </div>
+
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <Button Size="ComponentSize.Sm" Variant="ButtonVariant.Outline">صغير</Button>
+                            <Button Size="ComponentSize.Md" Variant="ButtonVariant.Outline">متوسط</Button>
+                            <Button Size="ComponentSize.Lg" Variant="ButtonVariant.Outline">كبير</Button>
+
+                            <IconButton Variant="ButtonVariant.Soft" AriaLabel="بحث سريع">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                    <circle cx="11" cy="11" r="8" />
+                                    <path d="m21 21-4.3-4.3" />
+                                </svg>
+                            </IconButton>
+                            <IconButton Variant="ButtonVariant.Danger" AriaLabel="حذف العنصر">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                    <path d="M3 6h18" />
+                                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                                </svg>
+                            </IconButton>
+                        </div>
+                    </ChildContent>
+                </Card>
+            </div>
+
+            <div class="col-12 col-lg-6">
+                <Card Title="الشارات والبطاقات (Badge &amp; Card)"
+                      Description="حالات الجلسات والطلبات والبطاقة الترويجية">
+                    <ChildContent>
+                        <div class="d-flex flex-wrap gap-2 mb-4">
+                            <Badge Variant="BadgeVariant.Primary">أساسي</Badge>
+                            <Badge Variant="BadgeVariant.Open">مفتوحة</Badge>
+                            <Badge Variant="BadgeVariant.Preparing">بانتظار الاعتماد</Badge>
+                            <Badge Variant="BadgeVariant.Delivering">تم التصدير</Badge>
+                            <Badge Variant="BadgeVariant.Closed">مغلقة / مرفوض</Badge>
+                            <Badge Variant="BadgeVariant.Neutral">مسودة</Badge>
+                            <Badge Variant="BadgeVariant.Promo">5,000 ر.ي</Badge>
+                        </div>
+
+                        <Card Promo="true" Title="الميزانية اليومية للغداء" Description="بطاقة مميزة بتدرج مسند الرسمي">
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <span class="mf-badge mf-badge--neutral">الحد الأساسي: 5,000 ر.ي</span>
+                                <Separator Orientation="SeparatorOrientation.Vertical" />
+                                <span class="mf-badge mf-badge--neutral">العملة: YER</span>
+                            </div>
+                        </Card>
+
+                        <Separator Label="الفواصل (Separator)" Decorative="false" Class="my-3" />
+                    </ChildContent>
+                </Card>
+            </div>
+
+            <div class="col-12 col-lg-6">
+                <Card Title="حقول النماذج والتحقق (Form Controls)"
+                      Description="تكامل EditForm مع إمكانية الوصول ورسائل التحقق العربية">
+                    <EditForm Model="_formModel" OnValidSubmit="HandleFormValidSubmit">
+                        <DataAnnotationsValidator />
+
+                        <div class="d-flex flex-column gap-3">
+                            <Input Label="الاسم الكامل"
+                                   Required="true"
+                                   Placeholder="أدخل اسم الموظف"
+                                   Hint="يظهر هذا الاسم في كشف الغداء اليومي"
+                                   @bind-Value="_formModel.FullName" />
+
+                            <PasswordInput Label="كلمة المرور المؤقتة"
+                                           Required="true"
+                                           Placeholder="••••••••"
+                                           @bind-Value="_formModel.Password" />
+
+                            <Select TValue="string"
+                                    Label="الدور الوظيفي"
+                                    Required="true"
+                                    Placeholder="اختر الدور..."
+                                    @bind-Value="_formModel.Role">
+                                <option value="Employee">موظف (Employee)</option>
+                                <option value="Admin">مدير نظام (Admin)</option>
+                            </Select>
+
+                            <Textarea Label="ملاحظات إضافية (Textarea)"
+                                      Placeholder="أدخل سبب الاعتماد أو ملاحظات التحصيل (اختياري)"
+                                      Hint="الحد الأقصى 500 حرف"
+                                      MaxLength="500"
+                                      @bind-Value="_formModel.Notes" />
+
+                            <Separator />
+
+                            <FormField Label="نطاق الحقل المركب (FormField)"
+                                       ForId="demo-custom-code"
+                                       For="@(() => _formModel.ApprovalCode)"
+                                       Orientation="FieldOrientation.Horizontal"
+                                       Hint="يدعم التوجيه الأفقي والعمودي">
+                                <Input Id="demo-custom-code"
+                                       Placeholder="A-101"
+                                       @bind-Value="_formModel.ApprovalCode" />
+                            </FormField>
+
+                            <Checkbox Label="تأكيد استلام الوجبة من المطعم"
+                                      Hint="مطلوب لإقفال الجلسات الاعتيادية"
+                                      @bind-Value="_formModel.Accepted" />
+
+                            @if (_formSubmitted)
+                            {
+                                <Alert Variant="AlertVariant.Success"
+                                       Title="تم التحقق بنجاح"
+                                       Description="@($"تم قبول بيانات {_formModel.FullName} للدور {_formModel.Role}.")" />
+                            }
+
+                            <div class="d-flex gap-2">
+                                <Button Type="submit" Variant="ButtonVariant.Primary">تحقق وحفظ</Button>
+                                <Button Variant="ButtonVariant.Ghost" OnClick="ResetDemoForm">إعادة ضبط</Button>
+                            </div>
+                        </div>
+                    </EditForm>
+                </Card>
+            </div>
+
+            <div class="col-12 col-lg-6">
+                <Card Title="التنبيهات والمؤشرات وحالات التحميل (Alert, Spinner, Skeleton, EmptyState)">
+                    <div class="d-flex flex-column gap-3">
+                        <Alert Variant="AlertVariant.Info"
+                               Title="تذكير موعد الإغلاق"
+                               Description="يغلق استقبال طلبات اليوم الساعة 10:50 صباحاً بتوقيت عدن." />
+
+                        @if (_showDismissibleAlert)
+                        {
+                            <Alert Variant="AlertVariant.Warning"
+                                   Dismissible="true"
+                                   OnDismiss="() => _showDismissibleAlert = false"
+                                   Title="تنبيه زيادة الميزانية"
+                                   Description="هذا الطلب يتطلب اعتماد المسؤول قبل التصدير للمطعم." />
+                        }
+
+                        <Alert Variant="AlertVariant.Danger"
+                               Title="تعارض في التحديث المتزامن"
+                               Description="تم تعديل هذا السجل في جلسة أخرى. يرجى التحديث وإعادة المحاولة." />
+
+                        <div class="d-flex align-items-center gap-3 p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                            <Spinner Size="ComponentSize.Sm" />
+                            <Spinner Size="ComponentSize.Md" />
+                            <Spinner Size="ComponentSize.Lg" />
+                            <span class="mf-body-sm">مؤشرات تحميل متجاوبة مع احترام تقليل الحركة</span>
+                        </div>
+
+                        <div class="d-flex align-items-center gap-3">
+                            <Skeleton Variant="SkeletonVariant.Circle" />
+                            <div class="flex-grow-1">
+                                <Skeleton Variant="SkeletonVariant.Text" Lines="2" />
+                            </div>
+                        </div>
+
+                        <EmptyState Title="لا توجد طلبات اليوم"
+                                    Description="لم تقم بإنشاء مسودة أو طلب مؤكد لجلسة الغداء الحالية بعد.">
+                            <ActionTemplate>
+                                <Button Variant="ButtonVariant.Primary" Size="ComponentSize.Sm">استعراض القائمة</Button>
+                                <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm">تحديث</Button>
+                            </ActionTemplate>
+                        </EmptyState>
+                    </div>
+                </Card>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool _darkPreview;
+    private bool _isBusy;
+    private bool _formSubmitted;
+    private bool _showDismissibleAlert = true;
+    private DemoFormModel _formModel = new();
+
+    private void ToggleThemePreview() => _darkPreview = !_darkPreview;
+
+    private async Task SimulateLoadingAsync()
+    {
+        _isBusy = true;
+        try
+        {
+            await Task.Delay(700);
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private void HandleFormValidSubmit() => _formSubmitted = true;
+
+    private void ResetDemoForm()
+    {
+        _formModel = new DemoFormModel();
+        _formSubmitted = false;
+        _showDismissibleAlert = true;
+    }
+
+    private sealed class DemoFormModel
+    {
+        [Required(ErrorMessage = "الاسم الكامل مطلوب.")]
+        public string? FullName { get; set; }
+
+        [Required(ErrorMessage = "كلمة المرور مطلوبة.")]
+        [MinLength(6, ErrorMessage = "كلمة المرور يجب أن لا تقل عن 6 أحرف.")]
+        public string? Password { get; set; }
+
+        [Required(ErrorMessage = "يرجى اختيار الدور الوظيفي.")]
+        public string? Role { get; set; }
+
+        [StringLength(500, ErrorMessage = "الملاحظات يجب أن لا تتجاوز 500 حرف.")]
+        public string? Notes { get; set; }
+
+        [StringLength(20, ErrorMessage = "الرمز طويل جداً.")]
+        public string? ApprovalCode { get; set; }
+
+        [Range(typeof(bool), "true", "true", ErrorMessage = "يجب تأكيد الموافقة للمتابعة.")]
+        public bool Accepted { get; set; }
+    }
+}

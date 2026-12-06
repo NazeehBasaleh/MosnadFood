@@ -1,9 +1,13 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using MasnadFood.Api.Features.Menu;
+using MasnadFood.Api.Infrastructure.Media;
 using MasnadFood.Api.Infrastructure.Security;
 using MasnadFood.Core.Contracts.Common;
 using MasnadFood.Core.Contracts.Menu;
+using MasnadFood.Core.Contracts.Validation;
 
 namespace MasnadFood.Api.Controllers;
 
@@ -14,7 +18,8 @@ namespace MasnadFood.Api.Controllers;
 [Route("api/v1/food-items")]
 public sealed class FoodItemsController(
     IFoodItemsService itemsService,
-    ICurrentUserService currentUserService) : ControllerBase
+    ICurrentUserService currentUserService,
+    IOptions<ImageStorageOptions> imageStorageOptions) : ControllerBase
 {
     /// <summary>
     /// Lists food items with pagination, filtering, and sorting scoped by caller role.
@@ -164,5 +169,60 @@ public sealed class FoodItemsController(
         var actorId = currentUserService.GetRequiredUserId();
         var archived = await itemsService.ArchiveAsync(actorId, id, request, cancellationToken);
         return Ok(archived);
+    }
+
+    /// <summary>
+    /// Uploads or replaces a non-archived food item image (JPEG, PNG, or WebP, max 5 MB) with RowVersion concurrency protection.
+    /// </summary>
+    [HttpPut("{id:int}/image")]
+    [Authorize(Policy = SecurityPolicies.AdminOnly)]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(MenuImageUploadRequestHelper.MaxMultipartRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MenuImageUploadRequestHelper.MaxMultipartRequestBytes)]
+    [ProducesResponseType(typeof(FoodItemDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status413PayloadTooLarge)]
+    public async Task<ActionResult<FoodItemDto>> UploadImage(
+        int id,
+        [FromForm, Required(AllowEmptyStrings = false), Base64RowVersion] string rowVersion,
+        [FromForm] IFormFile? file,
+        [FromForm] double? cropX = null,
+        [FromForm] double? cropY = null,
+        [FromForm] double? cropWidth = null,
+        [FromForm] double? cropHeight = null,
+        CancellationToken cancellationToken = default)
+    {
+        var validated = MenuImageUploadRequestHelper.ValidateRequiredFile(file, imageStorageOptions.Value.MaxFileSizeBytes);
+        var crop = MenuImageUploadRequestHelper.BuildCropRegion(cropX, cropY, cropWidth, cropHeight);
+        var actorId = currentUserService.GetRequiredUserId();
+
+        await using var stream = validated.OpenReadStream();
+        var updated = await itemsService.SetImageAsync(actorId, id, rowVersion, stream, validated.ContentType, crop, cancellationToken);
+        return Ok(updated);
+    }
+
+    /// <summary>
+    /// Removes a non-archived food item image with RowVersion concurrency protection.
+    /// </summary>
+    [HttpDelete("{id:int}/image")]
+    [Authorize(Policy = SecurityPolicies.AdminOnly)]
+    [ProducesResponseType(typeof(FoodItemDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<FoodItemDto>> RemoveImage(
+        int id,
+        [FromQuery, Required(AllowEmptyStrings = false), Base64RowVersion] string rowVersion,
+        CancellationToken cancellationToken = default)
+    {
+        var actorId = currentUserService.GetRequiredUserId();
+        var updated = await itemsService.RemoveImageAsync(actorId, id, rowVersion, cancellationToken);
+        return Ok(updated);
     }
 }

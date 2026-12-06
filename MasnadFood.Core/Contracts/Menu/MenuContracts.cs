@@ -11,7 +11,8 @@ public sealed record FoodCategoryDto(
     string Name,
     bool IsActive,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    string? ImageUrl = null);
 
 public sealed record CreateFoodCategoryRequestDto(
     [param: RequiredNotBlank(MaxTrimmedLength = FieldLengths.FoodCategoryNameMaxLength)] string Name);
@@ -63,18 +64,21 @@ public sealed record FoodItemDto(
     bool IsArchived,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc,
-    string RowVersion);
+    string RowVersion,
+    string? ImageUrl = null);
 
 public sealed record MenuFoodItemDto(
     int Id,
     string Name,
     string Unit,
-    decimal Price);
+    decimal Price,
+    string? ImageUrl = null);
 
 public sealed record MenuCategoryGroupDto(
     int CategoryId,
     string CategoryName,
-    IReadOnlyList<MenuFoodItemDto> Items);
+    IReadOnlyList<MenuFoodItemDto> Items,
+    string? ImageUrl = null);
 
 public sealed record ActiveMenuResponseDto(
     IReadOnlyList<MenuCategoryGroupDto> Categories,

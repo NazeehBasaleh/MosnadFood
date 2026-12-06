@@ -1,5 +1,441 @@
 @page "/admin"
 @page "/admin/dashboard"
-<PageTitle>بوابة الإدارة — مسند فود</PageTitle>
-<h1>بوابة الإدارة</h1>
-<p>ستتوفر أدوات إدارة وجبات الغداء في المراحل القادمة.</p>
+@using System.Globalization
+@using MasnadFood.Core.Constants
+@using MasnadFood.Core.Contracts.Approvals
+@using MasnadFood.Core.Contracts.Common
+@using MasnadFood.Core.Contracts.DailySessions
+@using MasnadFood.Core.Contracts.Reports
+@using MasnadFood.Core.Enums
+@using MosnadFood.Web.Services.Admin
+@using MosnadFood.Web.Services.Employee
+@using MosnadFood.Web.Services.Errors
+@implements IAsyncDisposable
+@inject IAdminDailyOrdersApiClient DailyOrdersClient
+@inject IReportsApiClient ReportsClient
+@inject IApprovalsApiClient ApprovalsClient
+@inject NavigationManager Navigation
+
+<PageTitle>لوحة التحكم — مسند فود</PageTitle>
+
+<div class="d-flex flex-column gap-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div>
+            <h1 class="mf-h2 mb-1">لوحة التحكم التشغيلية</h1>
+            <p class="mf-body-sm mb-0">متابعة الجلسة اليومية الحالية، مشاركة الموظفين، الاعتمادات المعلقة، والتحصيل المالي.</p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <Button Variant="ButtonVariant.Soft" OnClick="@(() => Navigation.NavigateTo("/employee/today"))">
+                طلبي الشخصي
+            </Button>
+            <Button Variant="ButtonVariant.Outline" Disabled="@_isLoading" OnClick="LoadDashboardAsync">
+                تحديث
+            </Button>
+        </div>
+    </div>
+
+    @if (_error is not null)
+    {
+        <Alert Variant="AlertVariant.Danger"
+               Title="تعذّر تحميل بيانات لوحة التحكم"
+               Description="@_error.UserMessageAr">
+            <ActionTemplate>
+                @if (_error.IsRetryable)
+                {
+                    <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="LoadDashboardAsync">
+                        إعادة المحاولة
+                    </Button>
+                }
+            </ActionTemplate>
+        </Alert>
+    }
+    else if (_isLoading)
+    {
+        <Card Title="جارٍ تحميل مؤشرات التشغيل اليومي...">
+            <div class="d-flex flex-column gap-3">
+                <Skeleton Variant="SkeletonVariant.Heading" Width="45%" />
+                <Skeleton Variant="SkeletonVariant.Text" Lines="3" />
+                <Skeleton Variant="SkeletonVariant.Rect" />
+            </div>
+        </Card>
+    }
+    else if (_current is { } current)
+    {
+        var sessionMeta = EmployeeStatusFormatting.DescribeSession(current);
+        var currency = current.CurrencyCode;
+
+        <Card Title="@($"حالة الجلسة اليومية — {current.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}")"
+              Description="@(string.IsNullOrWhiteSpace(current.RestaurantName) ? "لم يُحدد المطعم في الجلسة" : $"المطعم: {current.RestaurantName}")">
+            <HeaderActions>
+                <div class="d-flex flex-wrap gap-2">
+                    <Badge Variant="@sessionMeta.Badge">@sessionMeta.LabelAr</Badge>
+                    @if (_dailyReport is not null)
+                    {
+                        var compMeta = ReportsAndAuditFormatting.DescribeCompletenessStatus(_dailyReport.FinancialCompletenessStatus);
+                        <Badge Variant="@compMeta.Badge">@compMeta.LabelAr</Badge>
+                    }
+                </div>
+            </HeaderActions>
+            <ChildContent>
+                <div class="d-flex flex-column gap-3">
+                    @if (!current.IsSystemConfigured)
+                    {
+                        <Alert Variant="AlertVariant.Warning"
+                               Title="إعدادات النظام غير مكتملة"
+                               Description="يجب ضبط بيانات المطعم والميزانية وأوقات الجلسة قبل بدء استقبال الطلبات اليومية.">
+                            <ActionTemplate>
+                                <Button Variant="ButtonVariant.Primary" Size="ComponentSize.Sm" OnClick="@(() => Navigation.NavigateTo("/admin/settings"))">
+                                    إعداد النظام الآن
+                                </Button>
+                            </ActionTemplate>
+                        </Alert>
+                    }
+                    else
+                    {
+                        <p class="mf-body-sm mb-0">@sessionMeta.HintAr</p>
+                    }
+
+                    <div class="row g-3">
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
+                                <div class="mf-body-sm">نافذة الطلب (@current.TimeZoneId)</div>
+                                <strong class="mf-h4" dir="ltr">
+                                    @(current.OpeningTime?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "--:--")
+                                    –
+                                    @(current.ClosingTime?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "--:--")
+                                </strong>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
+                                <div class="mf-body-sm">العد التنازلي لإغلاق الطلبات</div>
+                                <div class="mf-countdown" dir="ltr" aria-live="polite">
+                                    @EmployeeStatusFormatting.FormatCountdown(_remainingSeconds)
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
+                                <div class="mf-body-sm">الميزانية المعتمدة للجلسة</div>
+                                <strong class="mf-h4" dir="ltr">
+                                    @(current.BasicBudget.HasValue
+                                        ? $"{EmployeeStatusFormatting.FormatMoney(current.BasicBudget.Value, currency)} (+{EmployeeStatusFormatting.FormatMoney(current.AllowedBudgetExcess ?? 0m, currency)})"
+                                        : "غير محددة")
+                                </strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </ChildContent>
+        </Card>
+
+        <Card Title="الاختصارات السياقية للعمليات اليومية"
+              Description="إجراءات سريعة مكيّفة حسب الحالة التشغيلية والمالية الحالية.">
+            <div class="d-flex flex-wrap gap-2">
+                @if (_detail is { } det)
+                {
+                    @if (det.CanExport)
+                    {
+                        <Button Variant="ButtonVariant.Primary" OnClick="@(() => Navigation.NavigateTo($"/admin/sessions/{det.Id}/settlement"))">
+                            تصدير طلب المطعم (PDF)
+                        </Button>
+                    }
+
+                    @if (det.CanCompleteNormal || det.CanCompleteZeroOrder)
+                    {
+                        <Button Variant="ButtonVariant.Primary" OnClick="@(() => Navigation.NavigateTo($"/admin/sessions/{det.Id}/settlement"))">
+                            @(det.CanCompleteZeroOrder ? "إتمام جلسة بلا طلبات" : "إتمام التسوية اليومية")
+                        </Button>
+                    }
+
+                    @if (det.PendingApprovalOrdersCount > 0)
+                    {
+                        <Button Variant="ButtonVariant.Soft" OnClick="@(() => Navigation.NavigateTo("/admin/approvals"))">
+                            مراجعة الاعتمادات المعلقة (@det.PendingApprovalOrdersCount)
+                        </Button>
+                    }
+
+                    @if (det.TotalOutstandingExcess > 0m)
+                    {
+                        <Button Variant="ButtonVariant.Soft" OnClick="@(() => Navigation.NavigateTo("/admin/collections"))">
+                            تحصيل الزيادات المتبقية (@EmployeeStatusFormatting.FormatMoney(det.TotalOutstandingExcess, currency))
+                        </Button>
+                    }
+                }
+
+                <Button Variant="ButtonVariant.Outline" OnClick="@(() => Navigation.NavigateTo("/admin/sessions"))">الطلبات والجلسات</Button>
+                <Button Variant="ButtonVariant.Outline" OnClick="@(() => Navigation.NavigateTo("/admin/approvals"))">طلبات الاعتماد</Button>
+                <Button Variant="ButtonVariant.Outline" OnClick="@(() => Navigation.NavigateTo("/admin/collections"))">التحصيل النقدي</Button>
+                <Button Variant="ButtonVariant.Outline" OnClick="@(() => Navigation.NavigateTo("/admin/menu"))">قائمة الطعام</Button>
+                <Button Variant="ButtonVariant.Outline" OnClick="@(() => Navigation.NavigateTo("/admin/employees"))">الموظفون</Button>
+                <Button Variant="ButtonVariant.Outline" OnClick="@(() => Navigation.NavigateTo("/admin/reports"))">التقارير المالية</Button>
+                <Button Variant="ButtonVariant.Outline" OnClick="@(() => Navigation.NavigateTo("/admin/audit-logs"))">سجل التدقيق</Button>
+                <Button Variant="ButtonVariant.Outline" OnClick="@(() => Navigation.NavigateTo("/admin/settings"))">الإعدادات</Button>
+            </div>
+        </Card>
+
+        @if (_detail is { } detail)
+        {
+            <div class="row g-4">
+                <div class="col-12 col-lg-6">
+                    <Card Title="مشاركة الموظفين وإحصائيات الطلبات" Class="h-100">
+                        <div class="row g-3">
+                            <div class="col-6">
+                                <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                    <div class="mf-body-sm">الطلبات المؤكدة</div>
+                                    <strong class="mf-h4">@detail.ConfirmedOrdersCount</strong>
+                                    @if (_dailyReport is not null)
+                                    {
+                                        <div class="mf-body-sm">من أصل @_dailyReport.EligibleEmployeesCount مؤهل</div>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="col-6">
+                                <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                    <div class="mf-body-sm">بانتظار الاعتماد</div>
+                                    <strong class="mf-h4">@detail.PendingApprovalOrdersCount</strong>
+                                    @if (_dailyReport is not null && _dailyReport.SelfApprovedOrdersCount > 0)
+                                    {
+                                        <div class="mf-body-sm">موافقات ذاتية: @_dailyReport.SelfApprovedOrdersCount</div>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="col-4">
+                                <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                    <div class="mf-body-sm">مسودات</div>
+                                    <strong>@detail.DraftOrdersCount</strong>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                    <div class="mf-body-sm">مرفوضة</div>
+                                    <strong>@detail.RejectedOrdersCount</strong>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                    <div class="mf-body-sm">ملغاة</div>
+                                    <strong>@detail.CancelledOrdersCount</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </Card>
+                </div>
+
+                <div class="col-12 col-lg-6">
+                    <Card Title="الملخص المالي والتحصيل لليوم" Class="h-100">
+                        <div class="row g-3">
+                            <div class="col-6">
+                                <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                    <div class="mf-body-sm">إجمالي الوجبات</div>
+                                    <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(detail.TotalMealCost, currency)</strong>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                    <div class="mf-body-sm">حصة الشركة للطعام</div>
+                                    <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(detail.TotalCompanyFoodShare, currency)</strong>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                    <div class="mf-body-sm">الزيادة المحصّلة</div>
+                                    <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(detail.TotalCollectedExcess, currency)</strong>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
+                                    <div class="mf-body-sm">المتبقي غير المحصّل</div>
+                                    <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(detail.TotalOutstandingExcess, currency)</strong>
+                                    <div class="mf-body-sm">طلبات غير مسددة: @detail.UnpaidExcessOrdersCount</div>
+                                </div>
+                            </div>
+                            <div class="col-12 d-flex flex-wrap justify-content-between gap-2 mf-body-sm">
+                                <span>رسوم التوصيل: <strong dir="ltr">@ReportsAndAuditFormatting.FormatNullableMoney(detail.DeliveryFee, currency)</strong></span>
+                                <span>تكلفة الشركة النهائية: <strong dir="ltr">@ReportsAndAuditFormatting.FormatNullableMoney(detail.CompanyTotalCost, currency)</strong></span>
+                                <span>الإجمالي الكلي: <strong dir="ltr">@ReportsAndAuditFormatting.FormatNullableMoney(detail.GrandTotal, currency)</strong></span>
+                            </div>
+                        </div>
+                    </Card>
+                </div>
+            </div>
+        }
+        else
+        {
+            <Alert Variant="AlertVariant.Info"
+                   Title="لا توجد جلسة يومية نشطة مسجلة لليوم"
+                   Description="ستظهر إحصائيات الطلبات والتحصيل فور فتح الجلسة اليومية تلقائياً أو يمكنك مراجعة الجلسات السابقة." />
+        }
+
+        <Card Title="الاعتمادات المعلقة"
+              Description="@(_pendingApprovals is null ? "متابعة طلبات الزيادة المعلقة" : $"إجمالي الطلبات بانتظار المراجعة: {_pendingApprovals.TotalCount}")">
+            <HeaderActions>
+                <Button Variant="ButtonVariant.Soft" Size="ComponentSize.Sm" OnClick="@(() => Navigation.NavigateTo("/admin/approvals"))">
+                    إدارة الاعتمادات
+                </Button>
+            </HeaderActions>
+            <ChildContent>
+                @if (_pendingApprovals is null || _pendingApprovals.Items.Count == 0)
+                {
+                    <EmptyState Title="لا توجد طلبات بانتظار الاعتماد"
+                                Description="جميع طلبات الزيادة تمت مراجعتها أو لا توجد طلبات متجاوزة حالياً." />
+                }
+                else
+                {
+                    <div class="d-flex flex-column gap-2">
+                        @foreach (var item in _pendingApprovals.Items)
+                        {
+                            <div class="p-3 rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-2"
+                                 style="background-color: var(--mf-bg-surface-subtle);">
+                                <div class="d-flex flex-column">
+                                    <div class="d-flex flex-wrap align-items-center gap-1">
+                                        <a class="mf-link fw-semibold" href="@($"/admin/orders/{item.OrderId}")">
+                                            @item.EmployeeFullNameSnapshot — طلب #@item.OrderId
+                                        </a>
+                                        @if (item.IsSelfApproval)
+                                        {
+                                            <Badge Variant="BadgeVariant.Preparing">موافقة ذاتية</Badge>
+                                        }
+                                    </div>
+                                    <span class="mf-body-sm" dir="ltr">
+                                        الإجمالي: @EmployeeStatusFormatting.FormatMoney(item.OrderTotal, currency)
+                                        · الزيادة المتوقعة: @EmployeeStatusFormatting.FormatMoney(item.ProjectedEmployeeShare, currency)
+                                    </span>
+                                </div>
+
+                                <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="@(() => Navigation.NavigateTo("/admin/approvals"))">
+                                    مراجعة القرار
+                                </Button>
+                            </div>
+                        }
+                    </div>
+                }
+            </ChildContent>
+        </Card>
+    }
+</div>
+
+@code {
+    [Inject] public TimeProvider? Clock { get; set; }
+
+    private CurrentDailySessionDto? _current;
+    private DailySessionDetailDto? _detail;
+    private DailyFinancialReportDto? _dailyReport;
+    private PagedResponseDto<PendingApprovalOrderDto>? _pendingApprovals;
+
+    private bool _isLoading = true;
+    private ApiError? _error;
+
+    private int _initialRemainingSeconds;
+    private DateTimeOffset _capturedAtUtc;
+    private int _remainingSeconds;
+    private CancellationTokenSource? _timerCts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDashboardAsync();
+        StartCountdownLoop();
+    }
+
+    private async Task LoadDashboardAsync()
+    {
+        _isLoading = true;
+        _error = null;
+
+        try
+        {
+            var currentRes = await DailyOrdersClient.GetCurrentSessionAsync();
+            if (currentRes.IsFailure || currentRes.Value is null)
+            {
+                _error = currentRes.Error;
+                return;
+            }
+
+            _current = currentRes.Value;
+            _initialRemainingSeconds = Math.Max(0, _current.RemainingSecondsToClose);
+            _capturedAtUtc = (Clock ?? TimeProvider.System).GetUtcNow();
+            _remainingSeconds = _initialRemainingSeconds;
+
+            _detail = null;
+            _dailyReport = null;
+
+            if (_current.DailySessionId is int sessionId)
+            {
+                var detailTask = DailyOrdersClient.GetSessionByIdAsync(sessionId);
+                var reportTask = ReportsClient.GetDailyFinancialAsync(_current.BusinessDate);
+                await Task.WhenAll(detailTask, reportTask);
+
+                if (detailTask.Result.IsSuccess)
+                {
+                    _detail = detailTask.Result.Value;
+                }
+
+                if (reportTask.Result.IsSuccess)
+                {
+                    _dailyReport = reportTask.Result.Value;
+                }
+            }
+
+            var pendingRes = await ApprovalsClient.GetPendingAsync(new PendingApprovalsQueryDto(Page: 1, PageSize: 5));
+            if (pendingRes.IsSuccess)
+            {
+                _pendingApprovals = pendingRes.Value;
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void StartCountdownLoop()
+    {
+        _timerCts?.Cancel();
+        _timerCts?.Dispose();
+        _timerCts = new CancellationTokenSource();
+        _ = RunTimerAsync(_timerCts.Token);
+    }
+
+    private async Task RunTimerAsync(CancellationToken ct)
+    {
+        if (_remainingSeconds <= 0)
+        {
+            return;
+        }
+
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                var elapsed = (int)Math.Max(0, ((Clock ?? TimeProvider.System).GetUtcNow() - _capturedAtUtc).TotalSeconds);
+                var next = Math.Max(0, _initialRemainingSeconds - elapsed);
+                if (next != _remainingSeconds)
+                {
+                    _remainingSeconds = next;
+                    await InvokeAsync(StateHasChanged);
+                }
+
+                if (_remainingSeconds <= 0)
+                {
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _timerCts?.Cancel();
+        _timerCts?.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}

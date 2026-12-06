@@ -22,6 +22,8 @@ public class FoodItem : IAuditableEntity
 
     public bool IsArchived { get; set; } = false;
 
+    public string? ImagePath { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
 
     public DateTime UpdatedAtUtc { get; set; }

@@ -1,0 +1,123 @@
+@using MasnadFood.Core.Contracts.Menu
+@using MosnadFood.Web.Services.Admin
+@using MosnadFood.Web.Services.Errors
+
+<Dialog Open="@Open"
+        Title="إضافة صنف طعام جديد"
+        Description="أدخل بيانات الصنف وسعره بالريال اليمني (YER)."
+        Size="ComponentSize.Md"
+        CloseDisabled="@IsSubmitting"
+        CloseOnBackdrop="@(!IsSubmitting)"
+        OnClose="OnCancel">
+    <ChildContent>
+        <div class="d-flex flex-column gap-3">
+            @if (ApiError is not null)
+            {
+                <Alert Variant="AlertVariant.Danger"
+                       Title="تعذّر إضافة الصنف"
+                       Description="@ApiError.UserMessageAr" />
+            }
+
+            <EditForm id="@FormId" Model="Model" OnValidSubmit="HandleSubmitAsync" FormName="mf-item-create-form">
+                <DataAnnotationsValidator />
+
+                <div class="row g-3">
+                    <div class="col-12">
+                        <Select TValue="int"
+                                Id="item-create-category"
+                                Label="التصنيف"
+                                Required="true"
+                                Placeholder="اختر التصنيف..."
+                                Disabled="@IsSubmitting"
+                                @bind-Value="Model.FoodCategoryId">
+                            @foreach (var cat in Categories)
+                            {
+                                <option value="@cat.Id">@cat.Name @(!cat.IsActive ? "(غير نشط)" : "")</option>
+                            }
+                        </Select>
+                    </div>
+
+                    <div class="col-12 col-md-7">
+                        <Input Id="item-create-name"
+                               Label="اسم الصنف"
+                               Required="true"
+                               Immediate="true"
+                               Placeholder="مثال: نصف حبة دجاج شواية مع رز"
+                               Disabled="@IsSubmitting"
+                               @bind-Value="Model.Name" />
+                    </div>
+
+                    <div class="col-12 col-md-5">
+                        <Input Id="item-create-unit"
+                               Label="الوحدة"
+                               Required="true"
+                               Immediate="true"
+                               Placeholder="مثال: صحن، وجبة، علبة"
+                               Disabled="@IsSubmitting"
+                               @bind-Value="Model.Unit" />
+                    </div>
+
+                    <div class="col-12 col-md-6">
+                        <Input Id="item-create-price"
+                               Label="السعر (YER)"
+                               Required="true"
+                               InputMode="decimal"
+                               Immediate="true"
+                               Placeholder="2500"
+                               Disabled="@IsSubmitting"
+                               @bind-Value="Model.PriceText" />
+                    </div>
+
+                    <div class="col-12 col-md-6 d-flex align-items-end">
+                        <Checkbox Id="item-create-available"
+                                  Label="متوفر للطلب حالياً"
+                                  Disabled="@IsSubmitting"
+                                  @bind-Value="Model.IsAvailable" />
+                    </div>
+
+                    <div class="col-12">
+                        <ImageUpload Label="صورة الصنف (اختياري)"
+                                     ImmediateUpload="false"
+                                     Disabled="@IsSubmitting"
+                                     IsUploading="@IsSubmitting"
+                                     UploadProgress="@ImageUploadProgress"
+                                     @bind-PendingImage="Model.PendingImage" />
+                    </div>
+                </div>
+            </EditForm>
+        </div>
+    </ChildContent>
+    <FooterTemplate>
+        <Button Variant="ButtonVariant.Outline" Disabled="@IsSubmitting" OnClick="OnCancel">
+            إلغاء
+        </Button>
+
+        <Button Type="submit" form="@FormId" Variant="ButtonVariant.Primary" Disabled="@IsSubmitting">
+            @if (IsSubmitting)
+            {
+                <Spinner Size="ComponentSize.Sm" DataIcon="inline-start" />
+                <span>جارٍ الإضافة...</span>
+            }
+            else
+            {
+                <span>إضافة الصنف</span>
+            }
+        </Button>
+    </FooterTemplate>
+</Dialog>
+
+@code {
+    private const string FormId = "mf-item-create-form-el";
+
+    [Parameter] public bool Open { get; set; }
+    [Parameter, EditorRequired] public FoodItemCreateModel Model { get; set; } = new();
+    [Parameter, EditorRequired] public IReadOnlyList<FoodCategoryDto> Categories { get; set; } = [];
+    [Parameter] public bool IsSubmitting { get; set; }
+    [Parameter] public int ImageUploadProgress { get; set; }
+    [Parameter] public ApiError? ApiError { get; set; }
+    [Parameter] public EventCallback OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private Task HandleSubmitAsync() =>
+        OnSave.HasDelegate ? OnSave.InvokeAsync() : Task.CompletedTask;
+}

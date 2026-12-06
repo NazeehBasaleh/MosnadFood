@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#E71467" />
+    <title>غير متصل بالإنترنت — مسند فود</title>
+    <style>
+        :root {
+            --mf-bg-canvas: #F9FAFB;
+            --mf-bg-surface: #FFFFFF;
+            --mf-primary: #E71467;
+            --mf-primary-hover: #C20E55;
+            --mf-text-primary: #101828;
+            --mf-text-secondary: #475467;
+            --mf-border-default: #EAECF0;
+            --mf-brand-gradient: linear-gradient(135deg, #830E3C 0%, #E71467 52%, #EC136E 100%);
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            background-color: var(--mf-bg-canvas);
+            color: var(--mf-text-primary);
+            font-family: "Readex Pro", "Segoe UI", Tahoma, sans-serif;
+        }
+        .card {
+            width: 100%;
+            max-width: 460px;
+            background: var(--mf-bg-surface);
+            border: 1px solid var(--mf-border-default);
+            border-radius: 16px;
+            padding: 32px 24px;
+            text-align: center;
+            box-shadow: 0 1px 3px rgba(16, 24, 40, 0.08);
+        }
+        .brand {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 8px 16px;
+            border-radius: 12px;
+            background: var(--mf-brand-gradient);
+            color: #FFFFFF;
+            font-weight: 700;
+            font-size: 16px;
+            margin-bottom: 16px;
+        }
+        h1 {
+            margin: 0 0 12px;
+            font-size: 22px;
+            font-weight: 700;
+        }
+        p {
+            margin: 0 0 24px;
+            color: var(--mf-text-secondary);
+            line-height: 1.7;
+            font-size: 15px;
+        }
+        button {
+            appearance: none;
+            border: 0;
+            border-radius: 12px;
+            background-color: var(--mf-primary);
+            color: #FFFFFF;
+            font-family: inherit;
+            font-size: 15px;
+            font-weight: 600;
+            padding: 12px 24px;
+            cursor: pointer;
+            width: 100%;
+        }
+        button:hover {
+            background-color: var(--mf-primary-hover);
+        }
+    </style>
+</head>
+<body>
+    <main class="card" role="main">
+        <div class="brand">مسند فود</div>
+        <h1>لا يوجد اتصال بالإنترنت</h1>
+        <p>
+            تعذّر الوصول إلى خادم مسند فود حالياً. يتطلب استعراض القائمة وتقديم الطلبات أو متابعة الجلسة اليومية اتصالاً نشطاً بالإنترنت.
+        </p>
+        <button type="button" onclick="window.location.reload()">إعادة المحاولة</button>
+    </main>
+</body>
+</html>

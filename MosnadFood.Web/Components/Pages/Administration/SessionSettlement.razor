@@ -1,0 +1,89 @@
+@page "/admin/sessions/{SessionId:int}/settlement"
+@using System.Globalization
+@using MasnadFood.Core.Contracts.DailySessions
+@using MosnadFood.Web.Services.Admin
+@using MosnadFood.Web.Services.Errors
+@inject IAdminDailyOrdersApiClient DailyOrdersClient
+@inject NavigationManager Navigation
+
+<PageTitle>تصدير المطعم وإتمام الجلسة — مسند فود</PageTitle>
+
+<div class="d-flex flex-column gap-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div>
+            <h1 class="mf-h2 mb-1">تصدير طلب المطعم وإتمام الجلسة</h1>
+            @if (_session is not null)
+            {
+                <p class="mf-body-sm mb-0">
+                    @_session.RestaurantName · جلسة <span dir="ltr">@_session.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                </p>
+            }
+            else
+            {
+                <p class="mf-body-sm mb-0">معاينة الطلب المجمع وتصدير ملف PDF وإقفال التسوية المالية اليومية.</p>
+            }
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="@(() => Navigation.NavigateTo("/admin/sessions"))">
+                العودة للجلسات والطلبات
+            </Button>
+            <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" Disabled="@_isLoading" OnClick="LoadSessionAsync">
+                تحديث
+            </Button>
+        </div>
+    </div>
+
+    @if (_error is not null)
+    {
+        <Alert Variant="AlertVariant.Danger"
+               Title="تعذّر تحميل بيانات الجلسة"
+               Description="@_error.UserMessageAr" />
+    }
+    else if (_isLoading)
+    {
+        <Card Title="جارٍ تحميل بيانات الجلسة...">
+            <Skeleton Variant="SkeletonVariant.Rect" />
+        </Card>
+    }
+    else if (_session is not null)
+    {
+        <SessionSettlementPanel Session="@_session"
+                                OnSessionUpdated="HandleSessionUpdated"
+                                OnRefreshRequested="LoadSessionAsync" />
+    }
+</div>
+
+@code {
+    [Parameter] public int SessionId { get; set; }
+
+    private DailySessionDetailDto? _session;
+    private bool _isLoading = true;
+    private ApiError? _error;
+
+    protected override Task OnParametersSetAsync() => LoadSessionAsync();
+
+    private async Task LoadSessionAsync()
+    {
+        _isLoading = true;
+        _error = null;
+
+        try
+        {
+            var result = await DailyOrdersClient.GetSessionByIdAsync(SessionId);
+            if (result.IsFailure || result.Value is null)
+            {
+                _error = result.Error;
+                return;
+            }
+
+            _session = result.Value;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void HandleSessionUpdated(DailySessionDetailDto updated) => _session = updated;
+}

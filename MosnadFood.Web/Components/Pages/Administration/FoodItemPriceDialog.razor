@@ -1,0 +1,74 @@
+@using MosnadFood.Web.Services.Admin
+@using MosnadFood.Web.Services.Errors
+
+<Dialog Open="@Open"
+        Title="تحديث سعر الصنف"
+        Description="@Model.ItemName"
+        Size="ComponentSize.Sm"
+        CloseDisabled="@IsSubmitting"
+        CloseOnBackdrop="@(!IsSubmitting)"
+        OnClose="OnCancel">
+    <ChildContent>
+        <div class="d-flex flex-column gap-3">
+            <Alert Variant="AlertVariant.Info"
+                   Title="حفظ الأسعار التاريخية"
+                   Description="لا يؤثر تغيير السعر على الطلبات المؤكدة أو التاريخية السابقة؛ تُحفظ لقطة السعر القديمة كما هي." />
+
+            @if (ApiError is not null)
+            {
+                <Alert Variant="@(ApiError.IsConcurrencyConflict ? AlertVariant.Warning : AlertVariant.Danger)"
+                       Title="@(ApiError.IsConcurrencyConflict ? "تعارض تحديث متزامن (RowVersion)" : "تعذّر تحديث السعر")"
+                       Description="@ApiError.UserMessageAr" />
+            }
+
+            <div class="p-3 rounded-3 d-flex align-items-center justify-content-between"
+                 style="background-color: var(--mf-bg-surface-subtle);">
+                <span class="mf-body-sm">السعر الحالي:</span>
+                <strong dir="ltr">@($"{Model.CurrentPrice:N0} YER")</strong>
+            </div>
+
+            <EditForm id="@FormId" Model="Model" OnValidSubmit="HandleSubmitAsync" FormName="mf-item-price-form">
+                <DataAnnotationsValidator />
+
+                <Input Id="item-new-price"
+                       Label="السعر الجديد (YER)"
+                       Required="true"
+                       InputMode="decimal"
+                       Immediate="true"
+                       Disabled="@IsSubmitting"
+                       @bind-Value="Model.NewPriceText" />
+            </EditForm>
+        </div>
+    </ChildContent>
+    <FooterTemplate>
+        <Button Variant="ButtonVariant.Outline" Disabled="@IsSubmitting" OnClick="OnCancel">
+            إلغاء
+        </Button>
+
+        <Button Type="submit" form="@FormId" Variant="ButtonVariant.Primary" Disabled="@IsSubmitting">
+            @if (IsSubmitting)
+            {
+                <Spinner Size="ComponentSize.Sm" DataIcon="inline-start" />
+                <span>جارٍ التحديث...</span>
+            }
+            else
+            {
+                <span>اعتماد السعر الجديد</span>
+            }
+        </Button>
+    </FooterTemplate>
+</Dialog>
+
+@code {
+    private const string FormId = "mf-item-price-form-el";
+
+    [Parameter] public bool Open { get; set; }
+    [Parameter, EditorRequired] public FoodItemPriceModel Model { get; set; } = new();
+    [Parameter] public bool IsSubmitting { get; set; }
+    [Parameter] public ApiError? ApiError { get; set; }
+    [Parameter] public EventCallback OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private Task HandleSubmitAsync() =>
+        OnSave.HasDelegate ? OnSave.InvokeAsync() : Task.CompletedTask;
+}

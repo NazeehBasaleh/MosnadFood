@@ -1,0 +1,63 @@
+@namespace MosnadFood.Web.Components.UI.Feedback
+@using MosnadFood.Web.Components.UI.Core
+
+@if (Lines <= 1)
+{
+    <span class="@ComputedClass"
+          style="@InlineStyle"
+          aria-hidden="true"
+          @attributes="ForwardedAttributes"></span>
+}
+else
+{
+    <div class="mf-skeleton-stack" aria-hidden="true">
+        @for (var i = 0; i < Lines; i++)
+        {
+            var isLastLine = i == Lines - 1;
+            <span class="@ComputedClass"
+                  style="@(isLastLine ? "width: 72%;" : InlineStyle)"></span>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public SkeletonVariant Variant { get; set; } = SkeletonVariant.Text;
+    [Parameter] public string? Width { get; set; }
+    [Parameter] public string? Height { get; set; }
+    [Parameter] public int Lines { get; set; } = 1;
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IReadOnlyDictionary<string, object>? ForwardedAttributes =>
+        ComponentCss.WithoutClassAndReserved(AdditionalAttributes, "style", "aria-hidden");
+
+    private string VariantClass => Variant switch
+    {
+        SkeletonVariant.Heading => "mf-skeleton--heading",
+        SkeletonVariant.Rect => "mf-skeleton--rect",
+        SkeletonVariant.Circle => "mf-skeleton--circle",
+        _ => string.Empty
+    };
+
+    private string ComputedClass => ComponentCss.Combine(
+        "mf-skeleton",
+        VariantClass,
+        Class,
+        ComponentCss.ExtractClass(AdditionalAttributes));
+
+    private string? InlineStyle
+    {
+        get
+        {
+            var widthPart = !string.IsNullOrWhiteSpace(Width) ? $"width: {Width};" : null;
+            var heightPart = !string.IsNullOrWhiteSpace(Height) ? $"height: {Height};" : null;
+            return (widthPart, heightPart) switch
+            {
+                (not null, not null) => $"{widthPart} {heightPart}",
+                (not null, null) => widthPart,
+                (null, not null) => heightPart,
+                _ => null
+            };
+        }
+    }
+}

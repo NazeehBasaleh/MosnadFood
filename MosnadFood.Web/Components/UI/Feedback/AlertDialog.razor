@@ -1,0 +1,52 @@
+@namespace MosnadFood.Web.Components.UI.Feedback
+@using MosnadFood.Web.Components.UI.Actions
+@using MosnadFood.Web.Components.UI.Core
+
+<Dialog Open="@Open"
+        Title="@Title"
+        Description="@Description"
+        Role="alertdialog"
+        Size="ComponentSize.Sm"
+        CloseDisabled="@IsSubmitting"
+        CloseOnBackdrop="@(!IsSubmitting)"
+        OnClose="OnCancel">
+    <ChildContent>
+        @ChildContent
+    </ChildContent>
+    <FooterTemplate>
+        <Button Variant="ButtonVariant.Outline"
+                Disabled="@IsSubmitting"
+                OnClick="OnCancel">
+            @CancelText
+        </Button>
+
+        <Button Variant="@ConfirmVariant"
+                Disabled="@(IsSubmitting || ConfirmDisabled)"
+                OnClick="OnConfirm">
+            @if (IsSubmitting)
+            {
+                <Spinner Size="ComponentSize.Sm" DataIcon="inline-start" />
+                <span>@SubmittingText</span>
+            }
+            else
+            {
+                <span>@ConfirmText</span>
+            }
+        </Button>
+    </FooterTemplate>
+</Dialog>
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public string ConfirmText { get; set; } = "تأكيد";
+    [Parameter] public string CancelText { get; set; } = "إلغاء";
+    [Parameter] public string SubmittingText { get; set; } = "جارٍ التنفيذ...";
+    [Parameter] public ButtonVariant ConfirmVariant { get; set; } = ButtonVariant.Primary;
+    [Parameter] public bool IsSubmitting { get; set; }
+    [Parameter] public bool ConfirmDisabled { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+}

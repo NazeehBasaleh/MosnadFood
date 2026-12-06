@@ -1,0 +1,19 @@
+@inherits LayoutComponentBase
+@using MosnadFood.Web.Components.Auth
+
+<AuthCircuitGuard />
+
+<main class="mf-login-shell">
+    <ErrorBoundary>
+        <ChildContent>@Body</ChildContent>
+        <ErrorContent>
+            <Alert Variant="AlertVariant.Danger"
+                   Title="تعذّر عرض الصفحة"
+                   Description="أعد تحميل الصفحة وحاول مجددًا" />
+        </ErrorContent>
+    </ErrorBoundary>
+</main>
+
+<div id="blazor-error-ui" data-nosnippet>
+    تعذّر إكمال العملية. <a href="." class="reload">إعادة التحميل</a>
+</div>

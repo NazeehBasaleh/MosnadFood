@@ -1,0 +1,37 @@
+@namespace MosnadFood.Web.Components.UI.DataDisplay
+@using MosnadFood.Web.Components.UI.Core
+
+<span class="@ComputedClass"
+      @attributes="ComponentCss.WithoutClassAndReserved(AdditionalAttributes)">
+    @if (IconTemplate is not null)
+    {
+        @IconTemplate
+    }
+    @ChildContent
+</span>
+
+@code {
+    [Parameter] public BadgeVariant Variant { get; set; } = BadgeVariant.Neutral;
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public RenderFragment? IconTemplate { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string VariantClass => Variant switch
+    {
+        BadgeVariant.Primary => "mf-badge--primary",
+        BadgeVariant.Open => "mf-badge--open",
+        BadgeVariant.Preparing => "mf-badge--preparing",
+        BadgeVariant.Delivering => "mf-badge--delivering",
+        BadgeVariant.Closed => "mf-badge--closed",
+        BadgeVariant.Neutral => "mf-badge--neutral",
+        BadgeVariant.Promo => "mf-badge--promo",
+        _ => "mf-badge--neutral"
+    };
+
+    private string ComputedClass => ComponentCss.Combine(
+        "mf-badge",
+        VariantClass,
+        Class,
+        ComponentCss.ExtractClass(AdditionalAttributes));
+}

@@ -105,6 +105,21 @@ public sealed class MosnadApiClient(
             cancellationToken);
     }
 
+    public Task<ApiResult<TResponse>> PutMultipartAsync<TResponse>(
+        string relativeUri,
+        HttpContent content,
+        bool requiresAuthentication = true,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        return SendJsonAsync<TResponse>(
+            HttpMethod.Put,
+            relativeUri,
+            content,
+            requiresAuthentication,
+            cancellationToken);
+    }
+
     public Task<ApiResult<TResponse>> PatchAsync<TRequest, TResponse>(
         string relativeUri,
         TRequest payload,
@@ -142,6 +157,17 @@ public sealed class MosnadApiClient(
         bool requiresAuthentication = true,
         CancellationToken cancellationToken = default) =>
         SendNoContentAsync(
+            HttpMethod.Delete,
+            relativeUri,
+            content: null,
+            requiresAuthentication,
+            cancellationToken);
+
+    public Task<ApiResult<TResponse>> DeleteAsync<TResponse>(
+        string relativeUri,
+        bool requiresAuthentication = true,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<TResponse>(
             HttpMethod.Delete,
             relativeUri,
             content: null,

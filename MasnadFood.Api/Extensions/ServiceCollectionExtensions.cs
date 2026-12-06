@@ -23,6 +23,7 @@ using MasnadFood.Api.Infrastructure.Configuration;
 using MasnadFood.Api.Infrastructure.Errors;
 using MasnadFood.Api.Infrastructure.ExceptionHandling;
 using MasnadFood.Api.Infrastructure.Health;
+using MasnadFood.Api.Infrastructure.Media;
 using MasnadFood.Api.Infrastructure.Security;
 using MasnadFood.Api.Infrastructure.Security.Authorization;
 using MasnadFood.Core.Constants;
@@ -85,7 +86,8 @@ public static class ServiceCollectionExtensions
             .AddRoles<ApplicationRole>()
             .AddEntityFrameworkStores<ApplicationDbContext>()
             .AddSignInManager<SignInManager<ApplicationUser>>()
-            .AddDefaultTokenProviders();
+            .AddDefaultTokenProviders()
+            .AddPasswordValidator<ArabicPasswordValidator>();
 
         services.AddOptions<IdentityOptions>()
             .Configure<IOptions<IdentitySecurityOptions>>((identity, securityOpts) =>
@@ -120,6 +122,13 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ISystemSettingsService, SystemSettingsService>();
         services.AddScoped<IFoodCategoriesService, FoodCategoriesService>();
         services.AddScoped<IFoodItemsService, FoodItemsService>();
+        services.AddOptions<ImageStorageOptions>()
+            .Bind(configuration.GetSection(ImageStorageOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton<IImageProcessingService, SkiaImageProcessingService>();
+        services.AddSingleton<IImageStorageService, LocalDiskImageStorageService>();
+        services.AddScoped<IImageUrlResolver, MenuImageUrlResolver>();
         services.AddOptions<RestaurantOrderPdfOptions>()
             .Bind(configuration.GetSection(RestaurantOrderPdfOptions.SectionName));
         services.AddSingleton<IRestaurantOrderPdfRenderer, RestaurantOrderPdfRenderer>();

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using MasnadFood.Api.Infrastructure.Errors;
+using MasnadFood.Core.Contracts.Validation;
 
 namespace MasnadFood.Api.Infrastructure.ExceptionHandling;
 
@@ -43,12 +44,27 @@ public static class ValidationErrorResponseFactory
             sanitizedErrors[cleanKey] = messages;
         }
 
+        var isWeakPasswordOnly =
+            sanitizedErrors.Count == 1 &&
+            context.ModelState.Values
+                .Where(v => v.ValidationState == ModelValidationState.Invalid)
+                .SelectMany(v => v.Errors)
+                .All(e =>
+                    string.Equals(e.ErrorMessage, PasswordPolicyAttribute.ArabicCharactersRejectedMessage, StringComparison.Ordinal) ||
+                    e.ErrorMessage.StartsWith($"Password must be between {PasswordPolicyHelper.MinimumLength} and {PasswordPolicyHelper.MaximumLength}", StringComparison.Ordinal));
+
+        var errorCode = isWeakPasswordOnly ? ApiErrorCodes.AuthWeakPassword : ApiErrorCodes.ValidationError;
+        var title = isWeakPasswordOnly ? "Password policy violation" : "Validation failed";
+        var detail = isWeakPasswordOnly
+            ? "The supplied password does not meet security policy requirements."
+            : "One or more input fields failed validation.";
+
         var problem = ApiProblemDetailsFactory.Create(
             context.HttpContext,
             StatusCodes.Status400BadRequest,
-            ApiErrorCodes.ValidationError,
-            "Validation failed",
-            "One or more input fields failed validation.",
+            errorCode,
+            title,
+            detail,
             errors: sanitizedErrors);
 
         return new ObjectResult(problem)

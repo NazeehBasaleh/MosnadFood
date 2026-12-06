@@ -1,0 +1,63 @@
+@namespace MosnadFood.Web.Components.UI.Forms
+@using MosnadFood.Web.Components.UI.Core
+@inherits FieldControlBase<bool>
+
+<div class="@FieldContainerClass"
+     data-invalid="@(EffectiveInvalid ? "true" : null)"
+     data-disabled="@(Disabled ? "true" : null)">
+    <label class="@RowClass" for="@FieldId">
+        <input id="@FieldId"
+               type="checkbox"
+               class="@BoxClass"
+               checked="@Value"
+               disabled="@Disabled"
+               required="@Required"
+               aria-invalid="@(EffectiveInvalid ? "true" : null)"
+               aria-describedby="@AriaDescribedBy"
+               @onchange="HandleChangeAsync"
+               @attributes="ForwardedAttributes" />
+
+        <span class="mf-checkbox-content">
+            @if (!string.IsNullOrWhiteSpace(Label))
+            {
+                <span class="mf-label">
+                    @Label
+                    @if (Required)
+                    {
+                        <span class="mf-hint--error" aria-hidden="true"> *</span>
+                    }
+                </span>
+            }
+            @if (!string.IsNullOrWhiteSpace(Hint))
+            {
+                <span id="@HintId" class="mf-hint">@Hint</span>
+            }
+        </span>
+    </label>
+
+    @if (!string.IsNullOrWhiteSpace(EffectiveErrorMessage))
+    {
+        <div id="@ErrorId" class="mf-hint mf-hint--error" role="alert">@EffectiveErrorMessage</div>
+    }
+</div>
+
+@code {
+    private string FieldContainerClass => ComponentCss.Combine(
+        "mf-field",
+        Class,
+        ComponentCss.ExtractClass(AdditionalAttributes));
+
+    private string RowClass => ComponentCss.Combine(
+        "mf-checkbox-row",
+        Disabled ? "is-disabled" : null);
+
+    private string BoxClass => ComponentCss.Combine(
+        "mf-checkbox",
+        EffectiveInvalid ? "is-invalid" : null);
+
+    private Task HandleChangeAsync(ChangeEventArgs args)
+    {
+        var next = args.Value is bool b && b;
+        return SetCurrentValueAsync(next);
+    }
+}

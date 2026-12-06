@@ -1,0 +1,41 @@
+@namespace MosnadFood.Web.Components.Navigation
+@using MosnadFood.Web.Services.Navigation
+
+<nav aria-label="قائمة التنقل الإدارية">
+    @foreach (var group in PortalNavigationRegistry.AdminGroups)
+    {
+        <div class="mf-nav-group">
+            <div class="mf-nav-group__label">@group.TitleAr</div>
+            @foreach (var item in group.Items)
+            {
+                var active = PortalNavigationRegistry.IsItemActive(item, CurrentPath);
+                @if (item.IsImplemented)
+                {
+                    <a class="mf-nav-item @(active ? "is-active" : null)"
+                       href="@item.Href"
+                       title="@item.TitleAr"
+                       aria-current="@(active ? "page" : null)"
+                       @onclick="OnNavigate">
+                        <NavIcon Icon="item.Icon" />
+                        <span class="mf-nav-item__text">@item.TitleAr</span>
+                    </a>
+                }
+                else
+                {
+                    <span class="mf-nav-item is-planned"
+                          aria-disabled="true"
+                          title="@($"{item.TitleAr} — قريباً")">
+                        <NavIcon Icon="item.Icon" />
+                        <span class="mf-nav-item__text">@item.TitleAr</span>
+                        <Badge Class="mf-nav-item__status" Variant="BadgeVariant.Neutral">قريباً</Badge>
+                    </span>
+                }
+            }
+        </div>
+    }
+</nav>
+
+@code {
+    [Parameter, EditorRequired] public string CurrentPath { get; set; } = "/admin";
+    [Parameter] public EventCallback OnNavigate { get; set; }
+}

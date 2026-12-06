@@ -1,0 +1,107 @@
+@using MasnadFood.Core.Contracts.Menu
+@using MosnadFood.Web.Services.Admin
+@using MosnadFood.Web.Services.Errors
+
+<Dialog Open="@Open"
+        Title="تعديل تفاصيل الصنف"
+        Description="تحديث التصنيف والاسم والوحدة فقط دون تعديل السعر أو التوفر."
+        Size="ComponentSize.Md"
+        CloseDisabled="@IsSubmitting"
+        CloseOnBackdrop="@(!IsSubmitting)"
+        OnClose="OnCancel">
+    <ChildContent>
+        <div class="d-flex flex-column gap-3">
+            @if (ApiError is not null)
+            {
+                <Alert Variant="@(ApiError.IsConcurrencyConflict ? AlertVariant.Warning : AlertVariant.Danger)"
+                       Title="@(ApiError.IsConcurrencyConflict ? "تعارض تحديث متزامن (RowVersion)" : "تعذّر تحديث التفاصيل")"
+                       Description="@ApiError.UserMessageAr" />
+            }
+
+            <EditForm id="@FormId" Model="Model" OnValidSubmit="HandleSubmitAsync" FormName="mf-item-details-form">
+                <DataAnnotationsValidator />
+
+                <div class="row g-3">
+                    <div class="col-12">
+                        <Select TValue="int"
+                                Id="item-edit-category"
+                                Label="التصنيف"
+                                Required="true"
+                                Disabled="@IsSubmitting"
+                                @bind-Value="Model.FoodCategoryId">
+                            @foreach (var cat in Categories)
+                            {
+                                <option value="@cat.Id">@cat.Name @(!cat.IsActive ? "(غير نشط)" : "")</option>
+                            }
+                        </Select>
+                    </div>
+
+                    <div class="col-12 col-md-7">
+                        <Input Id="item-edit-name"
+                               Label="اسم الصنف"
+                               Required="true"
+                               Immediate="true"
+                               Disabled="@IsSubmitting"
+                               @bind-Value="Model.Name" />
+                    </div>
+
+                    <div class="col-12 col-md-5">
+                        <Input Id="item-edit-unit"
+                               Label="الوحدة"
+                               Required="true"
+                               Immediate="true"
+                               Disabled="@(IsSubmitting || IsUploadingImage)"
+                               @bind-Value="Model.Unit" />
+                    </div>
+
+                    <div class="col-12">
+                        <ImageUpload Label="صورة الصنف"
+                                     CurrentImageUrl="@Model.ImageUrl"
+                                     ImmediateUpload="true"
+                                     Disabled="@IsSubmitting"
+                                     IsUploading="@IsUploadingImage"
+                                     UploadProgress="@ImageUploadProgress"
+                                     OnUpload="OnUploadImage"
+                                     OnRemove="OnRemoveImage" />
+                    </div>
+                </div>
+            </EditForm>
+        </div>
+    </ChildContent>
+    <FooterTemplate>
+        <Button Variant="ButtonVariant.Outline" Disabled="@IsSubmitting" OnClick="OnCancel">
+            إلغاء
+        </Button>
+
+        <Button Type="submit" form="@FormId" Variant="ButtonVariant.Primary" Disabled="@IsSubmitting">
+            @if (IsSubmitting)
+            {
+                <Spinner Size="ComponentSize.Sm" DataIcon="inline-start" />
+                <span>جارٍ الحفظ...</span>
+            }
+            else
+            {
+                <span>حفظ التفاصيل</span>
+            }
+        </Button>
+    </FooterTemplate>
+</Dialog>
+
+@code {
+    private const string FormId = "mf-item-details-form-el";
+
+    [Parameter] public bool Open { get; set; }
+    [Parameter, EditorRequired] public FoodItemDetailsEditModel Model { get; set; } = new();
+    [Parameter, EditorRequired] public IReadOnlyList<FoodCategoryDto> Categories { get; set; } = [];
+    [Parameter] public bool IsSubmitting { get; set; }
+    [Parameter] public bool IsUploadingImage { get; set; }
+    [Parameter] public int ImageUploadProgress { get; set; }
+    [Parameter] public ApiError? ApiError { get; set; }
+    [Parameter] public EventCallback OnSave { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public EventCallback<MenuImageUploadPayload> OnUploadImage { get; set; }
+    [Parameter] public EventCallback OnRemoveImage { get; set; }
+
+    private Task HandleSubmitAsync() =>
+        OnSave.HasDelegate ? OnSave.InvokeAsync() : Task.CompletedTask;
+}

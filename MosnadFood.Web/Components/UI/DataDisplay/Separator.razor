@@ -1,0 +1,34 @@
+@namespace MosnadFood.Web.Components.UI.DataDisplay
+@using MosnadFood.Web.Components.UI.Core
+
+<div class="@ComputedClass"
+     role="@(Decorative ? "none" : "separator")"
+     aria-orientation="@(Orientation == SeparatorOrientation.Vertical ? "vertical" : "horizontal")"
+     @attributes="ForwardedAttributes">
+    @if (Orientation == SeparatorOrientation.Horizontal && !string.IsNullOrWhiteSpace(Label))
+    {
+        <span>@Label</span>
+    }
+</div>
+
+@code {
+    [Parameter] public SeparatorOrientation Orientation { get; set; } = SeparatorOrientation.Horizontal;
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public bool Decorative { get; set; } = true;
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private bool HasLabel =>
+        Orientation == SeparatorOrientation.Horizontal &&
+        !string.IsNullOrWhiteSpace(Label);
+
+    private string ComputedClass => ComponentCss.Combine(
+        "mf-separator",
+        Orientation == SeparatorOrientation.Vertical ? "mf-separator--vertical" : null,
+        HasLabel ? "has-label" : null,
+        Class,
+        ComponentCss.ExtractClass(AdditionalAttributes));
+
+    private IReadOnlyDictionary<string, object>? ForwardedAttributes =>
+        ComponentCss.WithoutClassAndReserved(AdditionalAttributes, "role", "aria-orientation");
+}

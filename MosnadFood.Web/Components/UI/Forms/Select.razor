@@ -1,0 +1,79 @@
+@namespace MosnadFood.Web.Components.UI.Forms
+@using MosnadFood.Web.Components.UI.Core
+@typeparam TValue
+@inherits FieldControlBase<TValue>
+@using System.Globalization
+
+<div class="@FieldContainerClass"
+     data-invalid="@(EffectiveInvalid ? "true" : null)"
+     data-disabled="@(Disabled ? "true" : null)">
+    @if (!string.IsNullOrWhiteSpace(Label))
+    {
+        <label class="mf-label" for="@FieldId">
+            @Label
+            @if (Required)
+            {
+                <span class="mf-hint--error" aria-hidden="true"> *</span>
+            }
+        </label>
+    }
+
+    <select id="@FieldId"
+            class="@SelectClass"
+            value="@CurrentStringValue"
+            disabled="@Disabled"
+            required="@Required"
+            aria-invalid="@(EffectiveInvalid ? "true" : null)"
+            aria-describedby="@AriaDescribedBy"
+            @onchange="HandleChangeAsync"
+            @attributes="ForwardedAttributes">
+        @if (!string.IsNullOrWhiteSpace(Placeholder))
+        {
+            <option value="" disabled="@Required" selected="@string.IsNullOrEmpty(CurrentStringValue)">@Placeholder</option>
+        }
+        @ChildContent
+    </select>
+
+    @if (!string.IsNullOrWhiteSpace(Hint))
+    {
+        <div id="@HintId" class="mf-hint">@Hint</div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(EffectiveErrorMessage))
+    {
+        <div id="@ErrorId" class="mf-hint mf-hint--error" role="alert">@EffectiveErrorMessage</div>
+    }
+</div>
+
+@code {
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private string FieldContainerClass => ComponentCss.Combine(
+        "mf-field",
+        Class,
+        ComponentCss.ExtractClass(AdditionalAttributes));
+
+    private string SelectClass => ComponentCss.Combine(
+        "mf-select",
+        EffectiveInvalid ? "is-invalid" : null);
+
+    private string CurrentStringValue =>
+        Convert.ToString(BindConverter.FormatValue(Value, CultureInfo.InvariantCulture), CultureInfo.InvariantCulture)
+        ?? string.Empty;
+
+    private async Task HandleChangeAsync(ChangeEventArgs args)
+    {
+        var raw = args.Value?.ToString();
+        if (string.IsNullOrEmpty(raw))
+        {
+            await SetCurrentValueAsync(default);
+            return;
+        }
+
+        if (BindConverter.TryConvertTo<TValue>(raw, CultureInfo.InvariantCulture, out var parsed))
+        {
+            await SetCurrentValueAsync(parsed);
+        }
+    }
+}
