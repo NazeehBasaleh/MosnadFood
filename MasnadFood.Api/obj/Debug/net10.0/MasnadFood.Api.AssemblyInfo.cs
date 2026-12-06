@@ -10,10 +10,11 @@
 using System;
 using System.Reflection;
 
+[assembly: Microsoft.Extensions.Configuration.UserSecrets.UserSecretsIdAttribute("d4c7f6f8-9a21-4e3b-8b0c-19a4f8b2d105")]
 [assembly: System.Reflection.AssemblyCompanyAttribute("MasnadFood.Api")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+bf6ddb1003d679ed2f0aea3150aca271930f97d5")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+ae391f44484feed8093317243cbe39f84e471e7d")]
 [assembly: System.Reflection.AssemblyProductAttribute("MasnadFood.Api")]
 [assembly: System.Reflection.AssemblyTitleAttribute("MasnadFood.Api")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

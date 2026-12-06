@@ -1,0 +1,31 @@
+# .NET build artifacts and IDE state
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+
+# Local configuration secrets and overrides
+appsettings.*.local.json
+*.secrets.json
+secrets.json
+.env
+.env.*
+
+# Logs and temporary outputs
+logs/
+*.log
+tmp/
+temp/
+*.tmp
+artifacts/
+
+# OS / Editor
+.DS_Store
+Thumbs.db

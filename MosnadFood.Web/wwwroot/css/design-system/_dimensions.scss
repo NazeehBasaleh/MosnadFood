@@ -1,0 +1,78 @@
+// ==========================================================================
+// Masnad Food — Dimensions, Spacing, Radius, Layout, Breakpoints, Shadows, Motion, Z-Index
+// Emits no direct CSS (Sass variables only).
+// ==========================================================================
+@use 'primitives' as p;
+
+// Border Widths
+$border-width-thin:   1px;
+$border-width-medium: 1.5px;
+$border-width-thick:  2px;
+$border-width-focus:  3px;
+
+// Border Radius (Aliased to p.$num-*)
+$radius-8:    p.$num-2;  // 8px
+$radius-12:   p.$num-3;  // 12px
+$radius-16:   p.$num-4;  // 16px
+$radius-24:   p.$num-6;  // 24px
+$radius-full: 999px;
+
+// Spacing Scale (Aliased to p.$num-0 through p.$num-11)
+$space-0:  p.$num-0;     // 0px
+$space-4:  p.$num-1;     // 4px
+$space-8:  p.$num-2;     // 8px
+$space-12: p.$num-3;     // 12px
+$space-16: p.$num-4;     // 16px
+$space-20: p.$num-5;     // 20px
+$space-24: p.$num-6;     // 24px
+$space-32: p.$num-7;     // 32px
+$space-40: p.$num-8;     // 40px
+$space-48: p.$num-9;     // 48px
+$space-56: p.$num-10;    // 56px
+$space-64: p.$num-11;    // 64px
+
+// Component Sizes
+$size-control-sm: p.$num-7; // 32px
+$size-control-md: p.$num-8; // 40px
+$size-control-lg: p.$num-9; // 48px
+$size-touch-min:  p.$num-9; // 48px minimum touch target
+$size-icon-sm:    p.$num-4; // 16px
+$size-icon-md:    p.$num-5; // 20px
+$size-icon-lg:    p.$num-6; // 24px
+
+// Layout Metrics
+$container-sm:  640px;
+$container-md:  768px;
+$container-lg:  1024px;
+$container-xl:  1280px;
+$sidebar-width: 260px;
+$topbar-height: p.$num-11; // 64px
+
+// Responsive Breakpoints
+$bp-sm: 576px;
+$bp-md: 768px;
+$bp-lg: 992px;
+$bp-xl: 1200px;
+
+// Shadows
+$shadow-sm:    0 1px 2px rgba(27, 33, 66, 0.05);
+$shadow-card:  0 1px 3px rgba(27, 33, 66, 0.06), 0 1px 2px rgba(27, 33, 66, 0.04);
+$shadow-hover: 0 8px 24px rgba(27, 33, 66, 0.10), 0 2px 6px rgba(27, 33, 66, 0.05);
+$shadow-modal: 0 20px 48px rgba(17, 21, 43, 0.18);
+
+$shadow-dark-card:  0 2px 8px rgba(0, 0, 0, 0.28);
+$shadow-dark-hover: 0 10px 28px rgba(0, 0, 0, 0.38);
+
+// Motion
+$dur-fast:      150ms;
+$dur-normal:    220ms;
+$dur-slow:      320ms;
+$ease-standard: cubic-bezier(0.2, 0.0, 0.0, 1.0);
+
+// Z-Index Layers
+$z-base:     0;
+$z-dropdown: 1000;
+$z-sticky:   1020;
+$z-overlay:  1040;
+$z-modal:    1050;
+$z-toast:    1080;

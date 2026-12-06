@@ -6,7 +6,7 @@ namespace MasnadFood.EF.Data;
 
 /// <summary>
 /// Entity Framework Core database context for Mosnad Food, integrating ASP.NET Core Identity
-/// and the nine business domain entities.
+/// and the business domain entities.
 /// </summary>
 public class ApplicationDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, Guid>
 {
@@ -30,6 +30,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, Applicati
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
 
     public DbSet<OrderApproval> OrderApprovals => Set<OrderApproval>();
+
+    public DbSet<OrderPayment> OrderPayments => Set<OrderPayment>();
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 

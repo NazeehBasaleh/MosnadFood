@@ -920,7 +920,794 @@ await RunIsolatedAsync("DB-060", "DeliveryFee = 0 and DeliveryFee = NULL must re
     return "sNull.DeliveryFee is NULL, sZero.DeliveryFee == 0.00";
 });
 
-Console.WriteLine("=== 60 INTEGRATION TEST RESULTS ===");
+// === GROUP H: ORDER PAYMENTS EXTENSION TESTS (DB-061 .. DB-089) ===
+await RunIsolatedAsync("DB-061", "Valid OrderPayment collection insertion preserves exact fields", "OrderPayments valid collection", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 1), 5300m, 5000m);
+    var opId = Guid.NewGuid();
+    var ts = new DateTime(2027, 2, 1, 8, 5, 0, DateTimeKind.Utc);
+    var payment = OrderPayment.CreateCollection(opId, g.order.Id, g.order.OrderRevision, 300m, g.admin.Id, ts, "  Cash collected  ");
+    db.OrderPayments.Add(payment);
+    await db.SaveChangesAsync();
+    db.ChangeTracker.Clear();
+
+    var reloaded = await db.OrderPayments.AsNoTracking().SingleAsync(x => x.Id == payment.Id);
+    if (reloaded.OperationId != opId || reloaded.TransactionType != PaymentTransactionType.Collection || reloaded.ReversedPaymentId is not null || reloaded.Amount != 300m || reloaded.Note != "Cash collected" || reloaded.OccurredAtUtc != ts)
+        throw new Exception("Reloaded OrderPayment collection mismatch.");
+    return $"Collection #{reloaded.Id} saved: Amount={reloaded.Amount:0.00}, OpId={reloaded.OperationId}";
+});
+
+await RunIsolatedAsync("DB-062", "Valid OrderPayment reversal insertion references original collection", "OrderPayments valid reversal", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 2), 5400m, 5000m);
+    var ts1 = new DateTime(2027, 2, 2, 8, 5, 0, DateTimeKind.Utc);
+    var ts2 = new DateTime(2027, 2, 2, 8, 10, 0, DateTimeKind.Utc);
+    var col = OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, g.order.OrderRevision, 400m, g.admin.Id, ts1);
+    db.OrderPayments.Add(col);
+    await db.SaveChangesAsync();
+
+    var rev = OrderPayment.CreateReversal(Guid.NewGuid(), g.order.Id, g.order.OrderRevision, 400m, col.Id, g.admin.Id, ts2, "Recorded on wrong employee");
+    db.OrderPayments.Add(rev);
+    await db.SaveChangesAsync();
+    db.ChangeTracker.Clear();
+
+    var reloaded = await db.OrderPayments.AsNoTracking().SingleAsync(x => x.Id == rev.Id);
+    if (reloaded.TransactionType != PaymentTransactionType.Reversal || reloaded.ReversedPaymentId != col.Id || reloaded.Amount != 400m)
+        throw new Exception("Reloaded OrderPayment reversal mismatch.");
+    return $"Reversal #{reloaded.Id} reversed Collection #{col.Id}";
+});
+
+await RunIsolatedAsync("DB-063", "Zero amount OrderPayment must be rejected by CHECK constraint", "CK_OrderPayments_Amount_Positive", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 3), 5300m, 5000m);
+    try
+    {
+        OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 0m, g.admin.Id, DateTime.UtcNow);
+        throw new Exception("Factory allowed zero amount!");
+    }
+    catch (ArgumentOutOfRangeException) { }
+
+    try
+    {
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO [OrderPayments] ([OperationId],[OrderId],[OrderRevision],[Amount],[TransactionType],[ReversedPaymentId],[PerformedByUserId],[OccurredAtUtc],[Note]) VALUES ({0},{1},1,0.00,1,NULL,{2},SYSUTCDATETIME(),NULL)",
+            Guid.NewGuid(), g.order.Id, g.admin.Id);
+        throw new Exception("SQL zero amount succeeded!");
+    }
+    catch (SqlException ex) when (ex.Number == 547) { return AssertSqlError(ex, 547); }
+});
+
+await RunIsolatedAsync("DB-064", "Negative amount OrderPayment must be rejected by CHECK constraint", "CK_OrderPayments_Amount_Positive", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 4), 5300m, 5000m);
+    try
+    {
+        OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, -50m, g.admin.Id, DateTime.UtcNow);
+        throw new Exception("Factory allowed negative amount!");
+    }
+    catch (ArgumentOutOfRangeException) { }
+
+    try
+    {
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO [OrderPayments] ([OperationId],[OrderId],[OrderRevision],[Amount],[TransactionType],[ReversedPaymentId],[PerformedByUserId],[OccurredAtUtc],[Note]) VALUES ({0},{1},1,-50.00,1,NULL,{2},SYSUTCDATETIME(),NULL)",
+            Guid.NewGuid(), g.order.Id, g.admin.Id);
+        throw new Exception("SQL negative amount succeeded!");
+    }
+    catch (SqlException ex) when (ex.Number == 547) { return AssertSqlError(ex, 547); }
+});
+
+await RunIsolatedAsync("DB-065", "Zero OrderRevision must be rejected by CHECK constraint", "CK_OrderPayments_OrderRevision_Positive", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 5), 5300m, 5000m);
+    try
+    {
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO [OrderPayments] ([OperationId],[OrderId],[OrderRevision],[Amount],[TransactionType],[ReversedPaymentId],[PerformedByUserId],[OccurredAtUtc],[Note]) VALUES ({0},{1},0,300.00,1,NULL,{2},SYSUTCDATETIME(),NULL)",
+            Guid.NewGuid(), g.order.Id, g.admin.Id);
+        throw new Exception("SQL zero OrderRevision succeeded!");
+    }
+    catch (SqlException ex) when (ex.Number == 547) { return AssertSqlError(ex, 547); }
+});
+
+await RunIsolatedAsync("DB-066", "Negative OrderRevision must be rejected by CHECK constraint", "CK_OrderPayments_OrderRevision_Positive", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 6), 5300m, 5000m);
+    try
+    {
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO [OrderPayments] ([OperationId],[OrderId],[OrderRevision],[Amount],[TransactionType],[ReversedPaymentId],[PerformedByUserId],[OccurredAtUtc],[Note]) VALUES ({0},{1},-1,300.00,1,NULL,{2},SYSUTCDATETIME(),NULL)",
+            Guid.NewGuid(), g.order.Id, g.admin.Id);
+        throw new Exception("SQL negative OrderRevision succeeded!");
+    }
+    catch (SqlException ex) when (ex.Number == 547) { return AssertSqlError(ex, 547); }
+});
+
+await RunIsolatedAsync("DB-067", "Invalid TransactionType enum value must be rejected", "CK_OrderPayments_TransactionType_Valid", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 7), 5300m, 5000m);
+    try
+    {
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO [OrderPayments] ([OperationId],[OrderId],[OrderRevision],[Amount],[TransactionType],[ReversedPaymentId],[PerformedByUserId],[OccurredAtUtc],[Note]) VALUES ({0},{1},1,300.00,99,NULL,{2},SYSUTCDATETIME(),N'Valid reason')",
+            Guid.NewGuid(), g.order.Id, g.admin.Id);
+        throw new Exception("Invalid TransactionType 99 succeeded!");
+    }
+    catch (SqlException ex) when (ex.Number == 547 && (ex.Message.Contains("CK_OrderPayments_TransactionType_Valid", StringComparison.OrdinalIgnoreCase) || ex.Message.Contains("CK_OrderPayments_TransactionType_ReversedPayment", StringComparison.OrdinalIgnoreCase)))
+    {
+        return AssertSqlError(ex, 547);
+    }
+});
+
+await RunIsolatedAsync("DB-068", "Collection with non-null ReversedPaymentId must be rejected", "CK_OrderPayments_TransactionType_ReversedPayment", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 8), 5300m, 5000m);
+    var col = OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 300m, g.admin.Id, DateTime.UtcNow);
+    db.OrderPayments.Add(col);
+    await db.SaveChangesAsync();
+
+    try
+    {
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO [OrderPayments] ([OperationId],[OrderId],[OrderRevision],[Amount],[TransactionType],[ReversedPaymentId],[PerformedByUserId],[OccurredAtUtc],[Note]) VALUES ({0},{1},1,300.00,1,{2},{3},SYSUTCDATETIME(),NULL)",
+            Guid.NewGuid(), g.order.Id, col.Id, g.admin.Id);
+        throw new Exception("Collection with ReversedPaymentId succeeded!");
+    }
+    catch (SqlException ex) when (ex.Number == 547) { return AssertSqlError(ex, 547); }
+});
+
+await RunIsolatedAsync("DB-069", "Reversal with null ReversedPaymentId must be rejected", "CK_OrderPayments_TransactionType_ReversedPayment", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 9), 5300m, 5000m);
+    try
+    {
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO [OrderPayments] ([OperationId],[OrderId],[OrderRevision],[Amount],[TransactionType],[ReversedPaymentId],[PerformedByUserId],[OccurredAtUtc],[Note]) VALUES ({0},{1},1,300.00,2,NULL,{2},SYSUTCDATETIME(),N'Valid reason')",
+            Guid.NewGuid(), g.order.Id, g.admin.Id);
+        throw new Exception("Reversal with NULL ReversedPaymentId succeeded!");
+    }
+    catch (SqlException ex) when (ex.Number == 547) { return AssertSqlError(ex, 547); }
+});
+
+await RunIsolatedAsync("DB-070", "Self-referencing OrderPayment where ReversedPaymentId = Id must be rejected", "CK_OrderPayments_SelfReference_NotEqual", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 10), 5300m, 5000m);
+    try
+    {
+        await db.Database.ExecuteSqlRawAsync(@"
+            SET IDENTITY_INSERT [OrderPayments] ON;
+            BEGIN TRY
+                INSERT INTO [OrderPayments] ([Id],[OperationId],[OrderId],[OrderRevision],[Amount],[TransactionType],[ReversedPaymentId],[PerformedByUserId],[OccurredAtUtc],[Note])
+                VALUES (999999,{0},{1},1,300.00,2,999999,{2},SYSUTCDATETIME(),N'Self ref');
+            END TRY
+            BEGIN CATCH
+                SET IDENTITY_INSERT [OrderPayments] OFF;
+                THROW;
+            END CATCH
+            SET IDENTITY_INSERT [OrderPayments] OFF;",
+            Guid.NewGuid(), g.order.Id, g.admin.Id);
+        throw new Exception("Self-reference ReversedPaymentId = Id succeeded!");
+    }
+    catch (SqlException ex) when (ex.Number == 547) { return AssertSqlError(ex, 547); }
+});
+
+await RunIsolatedAsync("DB-071", "Empty OperationId must be rejected by factory and CHECK constraint", "CK_OrderPayments_OperationId_NotEmpty", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 11), 5300m, 5000m);
+    try
+    {
+        OrderPayment.CreateCollection(Guid.Empty, g.order.Id, 1, 300m, g.admin.Id, DateTime.UtcNow);
+        throw new Exception("Factory allowed Guid.Empty!");
+    }
+    catch (ArgumentException) { }
+
+    try
+    {
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO [OrderPayments] ([OperationId],[OrderId],[OrderRevision],[Amount],[TransactionType],[ReversedPaymentId],[PerformedByUserId],[OccurredAtUtc],[Note]) VALUES ({0},{1},1,300.00,1,NULL,{2},SYSUTCDATETIME(),NULL)",
+            Guid.Empty, g.order.Id, g.admin.Id);
+        throw new Exception("SQL empty OperationId succeeded!");
+    }
+    catch (SqlException ex) when (ex.Number == 547) { return AssertSqlError(ex, 547); }
+});
+
+await RunIsolatedAsync("DB-072", "Duplicate OperationId must be rejected by unique index", "UX_OrderPayments_OperationId", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 12), 5300m, 5000m);
+    var opId = Guid.NewGuid();
+    db.OrderPayments.Add(OrderPayment.CreateCollection(opId, g.order.Id, 1, 300m, g.admin.Id, DateTime.UtcNow));
+    await db.SaveChangesAsync();
+
+    db.OrderPayments.Add(OrderPayment.CreateCollection(opId, g.order.Id, 1, 300m, g.admin.Id, DateTime.UtcNow));
+    try { await db.SaveChangesAsync(); throw new Exception("Duplicate OperationId succeeded!"); }
+    catch (DbUpdateException ex) { return AssertSqlError(ex, 2601, 2627); }
+});
+
+await RunIsolatedAsync("DB-073", "Schema permits multiple collections with distinct OperationIds structurally", "No unique constraint on (OrderId, OrderRevision)", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 13), 5300m, 5000m);
+    db.OrderPayments.AddRange(
+        OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 300m, g.admin.Id, new DateTime(2027, 2, 13, 8, 1, 0, DateTimeKind.Utc)),
+        OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 300m, g.admin.Id, new DateTime(2027, 2, 13, 8, 2, 0, DateTimeKind.Utc)));
+    await db.SaveChangesAsync();
+    var count = await db.OrderPayments.CountAsync(x => x.OrderId == g.order.Id);
+    if (count != 2) throw new Exception($"Expected 2 rows structurally, got {count}");
+    return "2 distinct-OperationId collections persisted structurally (service lock governs active uniqueness)";
+});
+
+await RunIsolatedAsync("DB-074", "Reversal without reason (NULL) must be rejected", "CK_OrderPayments_ReversalReason_Required", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 14), 5300m, 5000m);
+    var col = OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 300m, g.admin.Id, DateTime.UtcNow);
+    db.OrderPayments.Add(col);
+    await db.SaveChangesAsync();
+
+    try
+    {
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO [OrderPayments] ([OperationId],[OrderId],[OrderRevision],[Amount],[TransactionType],[ReversedPaymentId],[PerformedByUserId],[OccurredAtUtc],[Note]) VALUES ({0},{1},1,300.00,2,{2},{3},SYSUTCDATETIME(),NULL)",
+            Guid.NewGuid(), g.order.Id, col.Id, g.admin.Id);
+        throw new Exception("Reversal with NULL Note succeeded!");
+    }
+    catch (SqlException ex) when (ex.Number == 547) { return AssertSqlError(ex, 547); }
+});
+
+await RunIsolatedAsync("DB-075", "Reversal with empty string reason must be rejected", "CK_OrderPayments_ReversalReason_Required", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 15), 5300m, 5000m);
+    var col = OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 300m, g.admin.Id, DateTime.UtcNow);
+    db.OrderPayments.Add(col);
+    await db.SaveChangesAsync();
+
+    try
+    {
+        OrderPayment.CreateReversal(Guid.NewGuid(), g.order.Id, 1, 300m, col.Id, g.admin.Id, DateTime.UtcNow, string.Empty);
+        throw new Exception("Factory allowed empty reversal reason!");
+    }
+    catch (ArgumentException) { }
+
+    try
+    {
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO [OrderPayments] ([OperationId],[OrderId],[OrderRevision],[Amount],[TransactionType],[ReversedPaymentId],[PerformedByUserId],[OccurredAtUtc],[Note]) VALUES ({0},{1},1,300.00,2,{2},{3},SYSUTCDATETIME(),N'')",
+            Guid.NewGuid(), g.order.Id, col.Id, g.admin.Id);
+        throw new Exception("Reversal with empty Note succeeded!");
+    }
+    catch (SqlException ex) when (ex.Number == 547) { return AssertSqlError(ex, 547); }
+});
+
+await RunIsolatedAsync("DB-076", "Reversal with whitespace-only reason (spaces, tab, nbsp) must be rejected", "CK_OrderPayments_ReversalReason_Required", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 16), 5300m, 5000m);
+    var col = OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 300m, g.admin.Id, DateTime.UtcNow);
+    db.OrderPayments.Add(col);
+    await db.SaveChangesAsync();
+
+    foreach (var ws in new[] { "   ", "\t\r\n", "\u00A0\u2003" })
+    {
+        try
+        {
+            OrderPayment.CreateReversal(Guid.NewGuid(), g.order.Id, 1, 300m, col.Id, g.admin.Id, DateTime.UtcNow, ws);
+            throw new Exception("Factory allowed whitespace reversal reason!");
+        }
+        catch (ArgumentException) { }
+    }
+
+    try
+    {
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO [OrderPayments] ([OperationId],[OrderId],[OrderRevision],[Amount],[TransactionType],[ReversedPaymentId],[PerformedByUserId],[OccurredAtUtc],[Note]) VALUES ({0},{1},1,300.00,2,{2},{3},SYSUTCDATETIME(),N'   ' + NCHAR(9) + NCHAR(160))",
+            Guid.NewGuid(), g.order.Id, col.Id, g.admin.Id);
+        throw new Exception("Reversal with SQL whitespace Note succeeded!");
+    }
+    catch (SqlException ex) when (ex.Number == 547) { return AssertSqlError(ex, 547); }
+});
+
+await RunIsolatedAsync("DB-077", "Duplicate reversal referencing the same collection must be rejected", "UX_OrderPayments_ReversedPaymentId", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 17), 5300m, 5000m);
+    var col = OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 300m, g.admin.Id, DateTime.UtcNow);
+    db.OrderPayments.Add(col);
+    await db.SaveChangesAsync();
+
+    db.OrderPayments.Add(OrderPayment.CreateReversal(Guid.NewGuid(), g.order.Id, 1, 300m, col.Id, g.admin.Id, DateTime.UtcNow, "First reversal"));
+    await db.SaveChangesAsync();
+    db.ChangeTracker.Clear();
+
+    db.OrderPayments.Add(OrderPayment.CreateReversal(Guid.NewGuid(), g.order.Id, 1, 300m, col.Id, g.admin.Id, DateTime.UtcNow, "Duplicate reversal"));
+    try { await db.SaveChangesAsync(); throw new Exception("Duplicate reversal succeeded!"); }
+    catch (DbUpdateException ex)
+    {
+        var msg = AssertSqlError(ex, 2601, 2627);
+        if (!msg.Contains("UX_OrderPayments_ReversedPaymentId", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"Expected UX_OrderPayments_ReversedPaymentId, got: {msg}");
+        return msg;
+    }
+});
+
+await RunIsolatedAsync("DB-078", "Nonexistent OrderId must be rejected by foreign key", "FK_OrderPayments_Orders_OrderId", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 18), 5300m, 5000m);
+    db.OrderPayments.Add(OrderPayment.CreateCollection(Guid.NewGuid(), 9999999, 1, 300m, g.admin.Id, DateTime.UtcNow));
+    try { await db.SaveChangesAsync(); throw new Exception("Nonexistent OrderId succeeded!"); }
+    catch (DbUpdateException ex) { return AssertSqlError(ex, 547); }
+});
+
+await RunIsolatedAsync("DB-079", "Nonexistent PerformedByUserId must be rejected by foreign key", "FK_OrderPayments_AspNetUsers_PerformedByUserId", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 19), 5300m, 5000m);
+    db.OrderPayments.Add(OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 300m, Guid.NewGuid(), DateTime.UtcNow));
+    try { await db.SaveChangesAsync(); throw new Exception("Nonexistent PerformedByUserId succeeded!"); }
+    catch (DbUpdateException ex) { return AssertSqlError(ex, 547); }
+});
+
+await RunIsolatedAsync("DB-080", "Nonexistent ReversedPaymentId must be rejected by self foreign key", "FK_OrderPayments_OrderPayments_ReversedPaymentId", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 20), 5300m, 5000m);
+    db.OrderPayments.Add(OrderPayment.CreateReversal(Guid.NewGuid(), g.order.Id, 1, 300m, 9999999, g.admin.Id, DateTime.UtcNow, "Missing target"));
+    try { await db.SaveChangesAsync(); throw new Exception("Nonexistent ReversedPaymentId succeeded!"); }
+    catch (DbUpdateException ex) { return AssertSqlError(ex, 547); }
+});
+
+await RunIsolatedAsync("DB-081", "Legitimate recollection after reversal succeeds on same (OrderId, OrderRevision)", "Collection -> Reversal -> Collection", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 21), 5450m, 5000m);
+    var c1 = OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 450m, g.admin.Id, new DateTime(2027, 2, 21, 8, 1, 0, DateTimeKind.Utc), "Entry 1");
+    db.OrderPayments.Add(c1);
+    await db.SaveChangesAsync();
+
+    var r1 = OrderPayment.CreateReversal(Guid.NewGuid(), g.order.Id, 1, 450m, c1.Id, g.admin.Id, new DateTime(2027, 2, 21, 8, 2, 0, DateTimeKind.Utc), "Wrong admin");
+    db.OrderPayments.Add(r1);
+    await db.SaveChangesAsync();
+
+    var c2 = OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 450m, g.admin.Id, new DateTime(2027, 2, 21, 8, 3, 0, DateTimeKind.Utc), "Recollected");
+    db.OrderPayments.Add(c2);
+    await db.SaveChangesAsync();
+
+    var net = await db.OrderPayments
+        .Where(p => p.OrderId == g.order.Id && p.OrderRevision == g.order.OrderRevision)
+        .SumAsync(p => p.TransactionType == PaymentTransactionType.Collection ? p.Amount : -p.Amount);
+    if (net != 450m) throw new Exception($"Expected net 450.00, got {net}");
+    return $"Collection #{c1.Id} -> Reversal #{r1.Id} -> Collection #{c2.Id} yielded net {net:0.00}";
+});
+
+await RunIsolatedAsync("DB-082", "Parent deletion (Order, ApplicationUser, Original OrderPayment) blocked by NoAction", "Non-cascading financial FKs", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 22), 5300m, 5000m);
+    var collector = new ApplicationUser
+    {
+        Id = Guid.NewGuid(),
+        UserName = $"col_{Guid.NewGuid():N}"[..16],
+        NormalizedUserName = $"COL_{Guid.NewGuid():N}"[..16],
+        FullName = "Collector Admin",
+        Gender = Gender.Male,
+        PhoneNumber = "777000888",
+        SecurityStamp = Guid.NewGuid().ToString()
+    };
+    db.Users.Add(collector);
+    await db.SaveChangesAsync();
+
+    var col = OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 300m, collector.Id, DateTime.UtcNow);
+    db.OrderPayments.Add(col);
+    await db.SaveChangesAsync();
+    var rev = OrderPayment.CreateReversal(Guid.NewGuid(), g.order.Id, 1, 300m, col.Id, collector.Id, DateTime.UtcNow, "Reversal");
+    db.OrderPayments.Add(rev);
+    await db.SaveChangesAsync();
+
+    await db.Database.ExecuteSqlRawAsync("DELETE FROM [OrderItems] WHERE [OrderId] = {0}", g.order.Id);
+
+    string orderDel;
+    try { await db.Database.ExecuteSqlRawAsync("DELETE FROM [Orders] WHERE [Id] = {0}", g.order.Id); throw new Exception("Order delete succeeded!"); }
+    catch (SqlException ex) when (ex.Number == 547 && ex.Message.Contains("FK_OrderPayments_Orders_OrderId", StringComparison.OrdinalIgnoreCase)) { orderDel = AssertSqlError(ex, 547); }
+
+    string userDel;
+    try { await db.Database.ExecuteSqlRawAsync("DELETE FROM [AspNetUsers] WHERE [Id] = {0}", collector.Id); throw new Exception("User delete succeeded!"); }
+    catch (SqlException ex) when (ex.Number == 547 && ex.Message.Contains("FK_OrderPayments_AspNetUsers_PerformedByUserId", StringComparison.OrdinalIgnoreCase)) { userDel = AssertSqlError(ex, 547); }
+
+    string payDel;
+    try { await db.Database.ExecuteSqlRawAsync("DELETE FROM [OrderPayments] WHERE [Id] = {0}", col.Id); throw new Exception("Parent collection delete succeeded!"); }
+    catch (SqlException ex) when (ex.Number == 547 && ex.Message.Contains("FK_OrderPayments_OrderPayments_ReversedPaymentId", StringComparison.OrdinalIgnoreCase)) { payDel = AssertSqlError(ex, 547); }
+
+    return $"Order: {orderDel} | User: {userDel} | OriginalPayment: {payDel}";
+});
+
+await RunIsolatedAsync("DB-083", "OrderPayment modification rejected through synchronous SaveChanges", "AppendOnlySaveChangesInterceptor (Sync Update)", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 23), 5300m, 5000m);
+    var col = OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 300m, g.admin.Id, DateTime.UtcNow, "Original");
+    db.OrderPayments.Add(col);
+    await db.SaveChangesAsync();
+
+    db.Entry(col).Property(x => x.Note).CurrentValue = "Tampered";
+    db.Entry(col).State = EntityState.Modified;
+    try { db.SaveChanges(); throw new Exception("Sync update succeeded!"); }
+    catch (InvalidOperationException ex) { return $"Sync update blocked: {ex.Message}"; }
+});
+
+await RunIsolatedAsync("DB-084", "OrderPayment deletion rejected through synchronous SaveChanges", "AppendOnlySaveChangesInterceptor (Sync Delete)", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 24), 5300m, 5000m);
+    var col = OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 300m, g.admin.Id, DateTime.UtcNow);
+    db.OrderPayments.Add(col);
+    await db.SaveChangesAsync();
+
+    db.OrderPayments.Remove(col);
+    try { db.SaveChanges(); throw new Exception("Sync delete succeeded!"); }
+    catch (InvalidOperationException ex) { return $"Sync delete blocked: {ex.Message}"; }
+});
+
+await RunIsolatedAsync("DB-085", "OrderPayment modification rejected through SaveChangesAsync", "AppendOnlySaveChangesInterceptor (Async Update)", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 25), 5300m, 5000m);
+    var col = OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 300m, g.admin.Id, DateTime.UtcNow, "Original");
+    db.OrderPayments.Add(col);
+    await db.SaveChangesAsync();
+
+    db.Entry(col).Property(x => x.Amount).CurrentValue = 1m;
+    db.Entry(col).State = EntityState.Modified;
+    try { await db.SaveChangesAsync(); throw new Exception("Async update succeeded!"); }
+    catch (InvalidOperationException ex) { return $"Async update blocked: {ex.Message}"; }
+});
+
+await RunIsolatedAsync("DB-086", "OrderPayment deletion rejected through SaveChangesAsync", "AppendOnlySaveChangesInterceptor (Async Delete)", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 26), 5300m, 5000m);
+    var col = OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 300m, g.admin.Id, DateTime.UtcNow);
+    db.OrderPayments.Add(col);
+    await db.SaveChangesAsync();
+
+    db.OrderPayments.Remove(col);
+    try { await db.SaveChangesAsync(); throw new Exception("Async delete succeeded!"); }
+    catch (InvalidOperationException ex) { return $"Async delete blocked: {ex.Message}"; }
+});
+
+await RunIsolatedAsync("DB-087", "Exact decimal(18,2) precision preserved for OrderPayment amounts", "OrderPayment.Amount decimal(18,2)", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 27), 5300.75m, 5000m);
+    var col = OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 300.75m, g.admin.Id, DateTime.UtcNow);
+    var colSmall = OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 2, 0.01m, g.admin.Id, DateTime.UtcNow);
+    db.OrderPayments.AddRange(col, colSmall);
+    await db.SaveChangesAsync();
+    db.ChangeTracker.Clear();
+
+    var r1 = await db.OrderPayments.AsNoTracking().SingleAsync(x => x.Id == col.Id);
+    var r2 = await db.OrderPayments.AsNoTracking().SingleAsync(x => x.Id == colSmall.Id);
+    if (r1.Amount != 300.75m || r2.Amount != 0.01m)
+        throw new Exception($"Precision loss: {r1.Amount}, {r2.Amount}");
+    return $"Preserved {r1.Amount:0.00} and {r2.Amount:0.00}";
+});
+
+await RunIsolatedAsync("DB-088", "Historical OrderPayment amounts remain unchanged after menu price or setting changes", "Financial immutability across catalog/setting edits", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 2, 28), 5350m, 5000m);
+    var col = OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 350m, g.admin.Id, DateTime.UtcNow);
+    db.OrderPayments.Add(col);
+    await db.SaveChangesAsync();
+
+    g.item.Price = 9000m;
+    var setting = new SystemSetting { DailyBudget = 8000m };
+    db.SystemSettings.Add(setting);
+    await db.SaveChangesAsync();
+    db.ChangeTracker.Clear();
+
+    var reloadedPayment = await db.OrderPayments.AsNoTracking().SingleAsync(x => x.Id == col.Id);
+    var reloadedOrderItem = await db.OrderItems.AsNoTracking().SingleAsync(x => x.OrderId == g.order.Id);
+    if (reloadedPayment.Amount != 350m || reloadedOrderItem.UnitPriceSnapshot != 5350m)
+        throw new Exception("Historical snapshot or payment changed!");
+    return "Payment Amount=350.00 and UnitPriceSnapshot=5350.00 untouched after later edits";
+});
+
+await RunIsolatedAsync("DB-089", "Correct net collection calculations excluding non-confirmed orders and accounting for reversals", "SQL aggregation for financial reports", async (db, _) =>
+{
+    var g = await SeedGraphAsync(db, new DateOnly(2027, 3, 1));
+    g.session.BasicBudget = 5000m;
+    g.session.Status = DailySessionStatus.Closed;
+    g.session.ClosedAtUtc = DateTime.UtcNow;
+
+    var emp3 = new ApplicationUser { Id = Guid.NewGuid(), UserName = $"e3_{Guid.NewGuid():N}"[..16], NormalizedUserName = $"E3_{Guid.NewGuid():N}"[..16], FullName = "Emp 3", Gender = Gender.Male, PhoneNumber = "777000333", SecurityStamp = Guid.NewGuid().ToString() };
+    var emp4 = new ApplicationUser { Id = Guid.NewGuid(), UserName = $"e4_{Guid.NewGuid():N}"[..16], NormalizedUserName = $"E4_{Guid.NewGuid():N}"[..16], FullName = "Emp 4", Gender = Gender.Female, PhoneNumber = "777000444", SecurityStamp = Guid.NewGuid().ToString() };
+    db.Users.AddRange(emp3, emp4);
+    await db.SaveChangesAsync();
+
+    var part3 = new DailyParticipant { DailySessionId = g.session.Id, UserId = emp3.Id, EmployeeFullNameSnapshot = emp3.FullName };
+    var part4 = new DailyParticipant { DailySessionId = g.session.Id, UserId = emp4.Id, EmployeeFullNameSnapshot = emp4.FullName };
+    db.DailyParticipants.AddRange(part3, part4);
+    await db.SaveChangesAsync();
+
+    var ordPaid = new Order { DailyParticipantId = g.empPart.Id, Status = OrderStatus.Confirmed, OrderRevision = 1, SubmittedAtUtc = DateTime.UtcNow.AddMinutes(-20) };
+    var ordUnpaid = new Order { DailyParticipantId = g.adminPart.Id, Status = OrderStatus.Confirmed, OrderRevision = 1, SubmittedAtUtc = DateTime.UtcNow.AddMinutes(-15) };
+    var ordZero = new Order { DailyParticipantId = part3.Id, Status = OrderStatus.Confirmed, OrderRevision = 1, SubmittedAtUtc = DateTime.UtcNow.AddMinutes(-10) };
+    var ordPending = new Order { DailyParticipantId = part4.Id, Status = OrderStatus.PendingApproval, OrderRevision = 1, SubmittedAtUtc = DateTime.UtcNow.AddMinutes(-5) };
+    db.Orders.AddRange(ordPaid, ordUnpaid, ordZero, ordPending);
+    await db.SaveChangesAsync();
+
+    db.OrderItems.AddRange(
+        new OrderItem { OrderId = ordPaid.Id, FoodItemId = g.item.Id, FoodItemNameSnapshot = "Special", UnitSnapshot = "Plate", UnitPriceSnapshot = 5300m, Quantity = 1 },
+        new OrderItem { OrderId = ordUnpaid.Id, FoodItemId = g.item.Id, FoodItemNameSnapshot = "Special", UnitSnapshot = "Plate", UnitPriceSnapshot = 5400m, Quantity = 1 },
+        new OrderItem { OrderId = ordZero.Id, FoodItemId = g.item.Id, FoodItemNameSnapshot = "Normal", UnitSnapshot = "Plate", UnitPriceSnapshot = 4000m, Quantity = 1 },
+        new OrderItem { OrderId = ordPending.Id, FoodItemId = g.item.Id, FoodItemNameSnapshot = "Pending", UnitSnapshot = "Plate", UnitPriceSnapshot = 5500m, Quantity = 1 });
+    await db.SaveChangesAsync();
+
+    var c1 = OrderPayment.CreateCollection(Guid.NewGuid(), ordPaid.Id, 1, 300m, g.admin.Id, DateTime.UtcNow.AddMinutes(-4));
+    db.OrderPayments.Add(c1);
+    await db.SaveChangesAsync();
+    var r1 = OrderPayment.CreateReversal(Guid.NewGuid(), ordPaid.Id, 1, 300m, c1.Id, g.admin.Id, DateTime.UtcNow.AddMinutes(-3), "Typo");
+    var c2 = OrderPayment.CreateCollection(Guid.NewGuid(), ordPaid.Id, 1, 300m, g.admin.Id, DateTime.UtcNow.AddMinutes(-2), "Valid");
+    db.OrderPayments.AddRange(r1, c2);
+    await db.SaveChangesAsync();
+
+    var confirmedTotals = await db.Orders
+        .Where(o => o.DailyParticipant.DailySessionId == g.session.Id && o.Status == OrderStatus.Confirmed)
+        .Select(o => new
+        {
+            OrderTotal = o.Items.Sum(i => i.UnitPriceSnapshot * i.Quantity),
+            Collected = o.Payments.Where(p => p.OrderRevision == o.OrderRevision)
+                .Sum(p => p.TransactionType == PaymentTransactionType.Collection ? p.Amount : -p.Amount)
+        })
+        .ToListAsync();
+
+    var totalMealCost = confirmedTotals.Sum(x => x.OrderTotal);
+    var totalCompanyShare = confirmedTotals.Sum(x => Math.Min(x.OrderTotal, g.session.BasicBudget));
+    var totalEmployeeExcess = confirmedTotals.Sum(x => Math.Max(0m, x.OrderTotal - g.session.BasicBudget));
+    var totalCollected = confirmedTotals.Sum(x => x.Collected);
+    var totalOutstanding = totalEmployeeExcess - totalCollected;
+
+    if (totalMealCost != 14700m || totalCompanyShare != 14000m || totalEmployeeExcess != 700m || totalCollected != 300m || totalOutstanding != 400m)
+        throw new Exception($"Totals mismatch: meal={totalMealCost}, comp={totalCompanyShare}, excess={totalEmployeeExcess}, col={totalCollected}, out={totalOutstanding}");
+
+    return $"Meal={totalMealCost:0.00}, Company={totalCompanyShare:0.00}, Excess={totalEmployeeExcess:0.00}, Collected={totalCollected:0.00}, Outstanding={totalOutstanding:0.00}";
+});
+
+await RunIsolatedAsync("DB-090", "Unsupported fractional precision (400.001) and decimal(18,2) overflow rejected without silent rounding", "OrderPayment decimal(18,2) precision hardening", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 3, 2), 5400m, 5000m);
+    try
+    {
+        OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 400.001m, g.admin.Id, DateTime.UtcNow);
+        throw new Exception("Factory accepted >2 decimal places (400.001)!");
+    }
+    catch (ArgumentOutOfRangeException) { }
+
+    try
+    {
+        OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 10_000_000_000_000_000.00m, g.admin.Id, DateTime.UtcNow);
+        throw new Exception("Factory accepted decimal(18,2) overflow!");
+    }
+    catch (ArgumentOutOfRangeException) { }
+
+    string sqlOverflowDetail;
+    try
+    {
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO [OrderPayments] ([OperationId],[OrderId],[OrderRevision],[Amount],[TransactionType],[ReversedPaymentId],[PerformedByUserId],[OccurredAtUtc],[Note]) VALUES ({0},{1},1,CAST(10000000000000000.00 AS decimal(20,2)),1,NULL,{2},SYSUTCDATETIME(),NULL)",
+            Guid.NewGuid(), g.order.Id, g.admin.Id);
+        throw new Exception("SQL Server accepted decimal(18,2) overflow!");
+    }
+    catch (SqlException ex) when (ex.Number == 8115)
+    {
+        sqlOverflowDetail = AssertSqlError(ex, 8115);
+    }
+
+    return $"Core rejected 400.001 & overflow; SQL rejected overflow via {sqlOverflowDetail}";
+});
+
+await RunIsolatedAsync("DB-091", "OccurredAtUtc rejects Unspecified/Local DateTimeKind and preserves UTC value across datetime2 roundtrip", "OrderPayment UTC timestamp hardening", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 3, 3), 5300m, 5000m);
+    var unspec = new DateTime(2027, 3, 3, 8, 0, 0, DateTimeKind.Unspecified);
+    var local = new DateTime(2027, 3, 3, 8, 0, 0, DateTimeKind.Local);
+
+    try { OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 300m, g.admin.Id, unspec); throw new Exception("Factory accepted DateTimeKind.Unspecified!"); }
+    catch (ArgumentException) { }
+
+    try { OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 300m, g.admin.Id, local); throw new Exception("Factory accepted DateTimeKind.Local!"); }
+    catch (ArgumentException) { }
+
+    var utc = new DateTime(2027, 3, 3, 8, 15, 30, DateTimeKind.Utc);
+    var col = OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 300m, g.admin.Id, utc);
+    db.OrderPayments.Add(col);
+    await db.SaveChangesAsync();
+    db.ChangeTracker.Clear();
+
+    var reloaded = await db.OrderPayments.AsNoTracking().SingleAsync(x => x.Id == col.Id);
+    if (reloaded.OccurredAtUtc != utc)
+        throw new Exception($"UTC timestamp mismatch: expected {utc:O}, got {reloaded.OccurredAtUtc:O}");
+    return $"Rejected Unspecified/Local; persisted exact UTC instant {reloaded.OccurredAtUtc:yyyy-MM-ddTHH:mm:ss.fffffff} (SQL datetime2 materializes Kind={reloaded.OccurredAtUtc.Kind})";
+});
+
+await RunIsolatedAsync("DB-092", "Reversal reason rejects >500 chars and Unicode whitespace, and accepts exact 500 chars", "OrderPayment reversal reason hardening", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 3, 4), 5300m, 5000m);
+    var col = OrderPayment.CreateCollection(Guid.NewGuid(), g.order.Id, 1, 300m, g.admin.Id, DateTime.UtcNow);
+    db.OrderPayments.Add(col);
+    await db.SaveChangesAsync();
+
+    try { OrderPayment.CreateReversal(Guid.NewGuid(), g.order.Id, 1, 300m, col.Id, g.admin.Id, DateTime.UtcNow, new string('A', 501)); throw new Exception("Accepted 501-char reason!"); }
+    catch (ArgumentException) { }
+
+    try { OrderPayment.CreateReversal(Guid.NewGuid(), g.order.Id, 1, 300m, col.Id, g.admin.Id, DateTime.UtcNow, "\u2003\u3000\u00A0"); throw new Exception("Accepted Unicode whitespace-only reason!"); }
+    catch (ArgumentException) { }
+
+    var exact500 = new string('X', 500);
+    var rev = OrderPayment.CreateReversal(Guid.NewGuid(), g.order.Id, 1, 300m, col.Id, g.admin.Id, DateTime.UtcNow, exact500);
+    db.OrderPayments.Add(rev);
+    await db.SaveChangesAsync();
+    db.ChangeTracker.Clear();
+
+    var reloaded = await db.OrderPayments.AsNoTracking().SingleAsync(x => x.Id == rev.Id);
+    if (reloaded.Note?.Length != 500) throw new Exception($"Expected length 500, got {reloaded.Note?.Length}");
+    return "Rejected >500 & Unicode whitespace; persisted exact 500-char reversal reason";
+});
+
+// === GROUP I: ZERO-ORDER SESSION COMPLETION TESTS (DB-093 .. DB-102) ===
+await RunIsolatedAsync("DB-093", "Valid zero-order completion (Closed -> Completed) with NULL export metadata and DeliveryFee = 0", "CK_DailySessions_ExportedStatusMetadata (AD-07)", async (db, _) =>
+{
+    var g = await SeedGraphAsync(db, new DateOnly(2027, 4, 1));
+    g.session.Status = DailySessionStatus.Closed;
+    g.session.ClosedAtUtc = DateTime.UtcNow;
+    await db.SaveChangesAsync();
+
+    g.session.Status = DailySessionStatus.Completed;
+    g.session.ExportedAtUtc = null;
+    g.session.ExportedByUserId = null;
+    g.session.DeliveryFee = 0m;
+    g.session.CompletedAtUtc = DateTime.UtcNow;
+    g.session.CompletedByUserId = g.admin.Id;
+    await db.SaveChangesAsync();
+    db.ChangeTracker.Clear();
+
+    var reloaded = await db.DailySessions.AsNoTracking().SingleAsync(x => x.Id == g.session.Id);
+    if (reloaded.Status != DailySessionStatus.Completed || reloaded.ExportedAtUtc is not null || reloaded.ExportedByUserId is not null || reloaded.DeliveryFee != 0m)
+        throw new Exception("Zero-order Completed session fields mismatch.");
+    return "Closed -> Completed with ExportedAtUtc=NULL, ExportedByUserId=NULL, DeliveryFee=0.00 succeeded";
+});
+
+await RunIsolatedAsync("DB-094", "Exported status without export metadata must be rejected", "CK_DailySessions_ExportedStatusMetadata", async (db, _) =>
+{
+    var g = await SeedGraphAsync(db, new DateOnly(2027, 4, 2));
+    g.session.Status = DailySessionStatus.Exported;
+    g.session.ExportedAtUtc = null;
+    g.session.ExportedByUserId = null;
+    try { await db.SaveChangesAsync(); throw new Exception("Exported without metadata succeeded!"); }
+    catch (DbUpdateException ex) when (FindSqlException(ex)?.Number == 547 && FindSqlException(ex)!.Message.Contains("CK_DailySessions_ExportedStatusMetadata", StringComparison.OrdinalIgnoreCase))
+    {
+        return AssertSqlError(ex, 547);
+    }
+});
+
+await RunIsolatedAsync("DB-095", "Incomplete export metadata (timestamp without user, or user without timestamp) must be rejected", "CK_DailySessions_ExportMetadataPair / ExportedStatusMetadata", async (db, _) =>
+{
+    var g1 = await SeedGraphAsync(db, new DateOnly(2027, 4, 3));
+    g1.session.Status = DailySessionStatus.Exported;
+    g1.session.ExportedAtUtc = DateTime.UtcNow;
+    g1.session.ExportedByUserId = null;
+    string err1;
+    try { await db.SaveChangesAsync(); throw new Exception("ExportedAtUtc without user succeeded!"); }
+    catch (DbUpdateException ex) { err1 = AssertSqlError(ex, 547); }
+
+    db.ChangeTracker.Clear();
+    var g2 = await SeedGraphAsync(db, new DateOnly(2027, 4, 4));
+    g2.session.Status = DailySessionStatus.Completed;
+    g2.session.ExportedAtUtc = null;
+    g2.session.ExportedByUserId = g2.admin.Id;
+    g2.session.DeliveryFee = 0m;
+    g2.session.CompletedAtUtc = DateTime.UtcNow;
+    g2.session.CompletedByUserId = g2.admin.Id;
+    string err2;
+    try { await db.SaveChangesAsync(); throw new Exception("Completed with ExportedByUserId only succeeded!"); }
+    catch (DbUpdateException ex) { err2 = AssertSqlError(ex, 547); }
+
+    return $"AtOnly: {err1} | UserOnly: {err2}";
+});
+
+await RunIsolatedAsync("DB-096", "Completed session without CompletedAtUtc must be rejected (even in zero-order shape)", "CK_DailySessions_CompleteMetadataPair / CompletedRequiresDeliveryFee", async (db, _) =>
+{
+    var g = await SeedGraphAsync(db, new DateOnly(2027, 4, 5));
+    g.session.Status = DailySessionStatus.Completed;
+    g.session.ExportedAtUtc = null;
+    g.session.ExportedByUserId = null;
+    g.session.DeliveryFee = 0m;
+    g.session.CompletedAtUtc = null;
+    g.session.CompletedByUserId = g.admin.Id;
+    try { await db.SaveChangesAsync(); throw new Exception("Completed without CompletedAtUtc succeeded!"); }
+    catch (DbUpdateException ex) { return AssertSqlError(ex, 547); }
+});
+
+await RunIsolatedAsync("DB-097", "Completed session without CompletedByUserId must be rejected (even in zero-order shape)", "CK_DailySessions_CompleteMetadataPair / CompletedRequiresDeliveryFee", async (db, _) =>
+{
+    var g = await SeedGraphAsync(db, new DateOnly(2027, 4, 6));
+    g.session.Status = DailySessionStatus.Completed;
+    g.session.ExportedAtUtc = null;
+    g.session.ExportedByUserId = null;
+    g.session.DeliveryFee = 0m;
+    g.session.CompletedAtUtc = DateTime.UtcNow;
+    g.session.CompletedByUserId = null;
+    try { await db.SaveChangesAsync(); throw new Exception("Completed without CompletedByUserId succeeded!"); }
+    catch (DbUpdateException ex) { return AssertSqlError(ex, 547); }
+});
+
+await RunIsolatedAsync("DB-098", "Completed session with NULL DeliveryFee must be rejected", "CK_DailySessions_CompletedRequiresDeliveryFee / ExportedStatusMetadata", async (db, _) =>
+{
+    var g = await SeedGraphAsync(db, new DateOnly(2027, 4, 7));
+    g.session.Status = DailySessionStatus.Completed;
+    g.session.ExportedAtUtc = null;
+    g.session.ExportedByUserId = null;
+    g.session.DeliveryFee = null;
+    g.session.CompletedAtUtc = DateTime.UtcNow;
+    g.session.CompletedByUserId = g.admin.Id;
+    try { await db.SaveChangesAsync(); throw new Exception("Completed with NULL DeliveryFee succeeded!"); }
+    catch (DbUpdateException ex) { return AssertSqlError(ex, 547); }
+});
+
+await RunIsolatedAsync("DB-099", "Completed session without export metadata and positive DeliveryFee (> 0) must be rejected", "CK_DailySessions_ExportedStatusMetadata", async (db, _) =>
+{
+    var g = await SeedGraphAsync(db, new DateOnly(2027, 4, 8));
+    g.session.Status = DailySessionStatus.Completed;
+    g.session.ExportedAtUtc = null;
+    g.session.ExportedByUserId = null;
+    g.session.DeliveryFee = 500m;
+    g.session.CompletedAtUtc = DateTime.UtcNow;
+    g.session.CompletedByUserId = g.admin.Id;
+    try { await db.SaveChangesAsync(); throw new Exception("Completed without export and positive DeliveryFee succeeded!"); }
+    catch (DbUpdateException ex) when (FindSqlException(ex)?.Number == 547 && FindSqlException(ex)!.Message.Contains("CK_DailySessions_ExportedStatusMetadata", StringComparison.OrdinalIgnoreCase))
+    {
+        return AssertSqlError(ex, 547);
+    }
+});
+
+await RunIsolatedAsync("DB-100", "Valid normal completion with genuine export metadata and positive DeliveryFee succeeds", "Normal Exported -> Completed path", async (db, _) =>
+{
+    var g = await SeedGraphAsync(db, new DateOnly(2027, 4, 9));
+    g.session.Status = DailySessionStatus.Completed;
+    g.session.ExportedAtUtc = DateTime.UtcNow.AddMinutes(-30);
+    g.session.ExportedByUserId = g.admin.Id;
+    g.session.DeliveryFee = 1000m;
+    g.session.CompletedAtUtc = DateTime.UtcNow;
+    g.session.CompletedByUserId = g.admin.Id;
+    await db.SaveChangesAsync();
+    return $"Normal Completed saved: DeliveryFee={g.session.DeliveryFee:0.00}, ExportedBy={g.session.ExportedByUserId}";
+});
+
+await RunIsolatedAsync("DB-101", "Normal historical Exported -> Completed transition preserves export metadata and timestamps", "Historical export metadata preservation", async (db, _) =>
+{
+    var g = await SeedGraphAsync(db, new DateOnly(2027, 4, 10));
+    var expTime = new DateTime(2027, 4, 10, 8, 5, 0, DateTimeKind.Utc);
+    g.session.Status = DailySessionStatus.Exported;
+    g.session.ExportedAtUtc = expTime;
+    g.session.ExportedByUserId = g.admin.Id;
+    await db.SaveChangesAsync();
+
+    var compTime = new DateTime(2027, 4, 10, 10, 5, 0, DateTimeKind.Utc);
+    g.session.Status = DailySessionStatus.Completed;
+    g.session.DeliveryFee = 750m;
+    g.session.CompletedAtUtc = compTime;
+    g.session.CompletedByUserId = g.admin.Id;
+    await db.SaveChangesAsync();
+    db.ChangeTracker.Clear();
+
+    var r = await db.DailySessions.AsNoTracking().SingleAsync(x => x.Id == g.session.Id);
+    if (r.ExportedAtUtc != expTime || r.ExportedByUserId != g.admin.Id || r.CompletedAtUtc != compTime || r.DeliveryFee != 750m)
+        throw new Exception("Normal completion altered historical export fields!");
+    return $"Preserved ExportedAt={r.ExportedAtUtc:O}, CompletedAt={r.CompletedAtUtc:O}, DeliveryFee={r.DeliveryFee:0.00}";
+});
+
+await RunIsolatedAsync("DB-102", "Row-level CHECK cannot enforce absence of related Confirmed Orders (documents mandatory service lock)", "Cross-table service responsibility", async (db, _) =>
+{
+    var g = await SeedConfirmedExcessOrderAsync(db, new DateOnly(2027, 4, 11), 4000m, 5000m);
+    g.session.Status = DailySessionStatus.Completed;
+    g.session.ExportedAtUtc = null;
+    g.session.ExportedByUserId = null;
+    g.session.DeliveryFee = 0m;
+    g.session.CompletedAtUtc = DateTime.UtcNow;
+    g.session.CompletedByUserId = g.admin.Id;
+    await db.SaveChangesAsync();
+
+    var confirmedCount = await db.Orders.CountAsync(o => o.DailyParticipant.DailySessionId == g.session.Id && o.Status == OrderStatus.Confirmed);
+    if (confirmedCount != 1) throw new Exception("Expected 1 confirmed order.");
+    return "Confirmed DB row CHECK does not inspect child Orders table; DailySessionService must enforce ConfirmedCount==0 atomically";
+});
+
+Console.WriteLine("=== 102 INTEGRATION TEST RESULTS ===");
 foreach (var r in results)
 {
     Console.WriteLine($"{r.Id} | {(r.Passed ? "PASS" : "FAIL")} | {r.Constraint} | {r.Scenario} | {r.Detail}");
@@ -928,7 +1715,12 @@ foreach (var r in results)
 
 var passed = results.Count(r => r.Passed);
 var failed = results.Count(r => !r.Passed);
-Console.WriteLine($"SUMMARY: Planned=60, Executed={results.Count}, Passed={passed}, Failed={failed}");
+Console.WriteLine($"SUMMARY: Planned=102, Executed={results.Count}, Passed={passed}, Failed={failed}");
+
+using (var restoreScope = provider.CreateScope())
+{
+    await restoreScope.ServiceProvider.GetRequiredService<DatabaseSeeder>().SeedAsync();
+}
 
 return failed == 0 ? 0 : 1;
 
@@ -1019,6 +1811,38 @@ static async Task<(ApplicationUser emp, ApplicationUser admin, FoodCategory cat,
     await db.SaveChangesAsync();
 
     return (emp, admin, cat, item, session, empPart, adminPart);
+}
+
+static async Task<(ApplicationUser emp, ApplicationUser admin, FoodCategory cat, FoodItem item, DailySession session, Order order)>
+    SeedConfirmedExcessOrderAsync(ApplicationDbContext db, DateOnly date, decimal unitPrice, decimal basicBudget)
+{
+    var g = await SeedGraphAsync(db, date);
+    g.session.BasicBudget = basicBudget;
+    g.session.Status = DailySessionStatus.Closed;
+    g.session.ClosedAtUtc = DateTime.UtcNow;
+
+    var order = new Order
+    {
+        DailyParticipantId = g.empPart.Id,
+        Status = OrderStatus.Confirmed,
+        OrderRevision = 1,
+        SubmittedAtUtc = DateTime.UtcNow.AddMinutes(-10)
+    };
+    db.Orders.Add(order);
+    await db.SaveChangesAsync();
+
+    db.OrderItems.Add(new OrderItem
+    {
+        OrderId = order.Id,
+        FoodItemId = g.item.Id,
+        FoodItemNameSnapshot = g.item.Name,
+        UnitSnapshot = g.item.Unit,
+        UnitPriceSnapshot = unitPrice,
+        Quantity = 1
+    });
+    await db.SaveChangesAsync();
+
+    return (g.emp, g.admin, g.cat, g.item, g.session, order);
 }
 
 sealed record TestResult(string Id, string Scenario, string Constraint, bool Passed, string Detail);

@@ -2,4 +2,7 @@
   <Project Path="MasnadFood.Api/MasnadFood.Api.csproj" />
   <Project Path="MasnadFood.Core/MasnadFood.Core.csproj" />
   <Project Path="MasnadFood.EF/MasnadFood.EF.csproj" />
+  <Project Path="tests/MasnadFood.ApiTests/MasnadFood.ApiTests.csproj" />
+  <Project Path="tests/MasnadFood.ContractTests/MasnadFood.ContractTests.csproj" />
+  <Project Path="tests/MasnadFood.DatabaseTests/MasnadFood.DatabaseTests.csproj" />
 </Solution>

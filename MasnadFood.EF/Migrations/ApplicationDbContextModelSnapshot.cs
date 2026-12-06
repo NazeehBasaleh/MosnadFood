@@ -84,7 +84,6 @@ namespace MasnadFood.EF.Migrations
                         .HasColumnType("int");
 
                     b.Property<bool>("IsActive")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
 
@@ -95,7 +94,6 @@ namespace MasnadFood.EF.Migrations
                         .HasColumnType("datetimeoffset");
 
                     b.Property<bool>("MustChangePassword")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
 
@@ -328,7 +326,6 @@ namespace MasnadFood.EF.Migrations
                         .HasColumnType("rowversion");
 
                     b.Property<int>("Status")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(1);
 
@@ -363,7 +360,7 @@ namespace MasnadFood.EF.Migrations
 
                             t.HasCheckConstraint("CK_DailySessions_ExportMetadataPair", "([ExportedAtUtc] IS NULL AND [ExportedByUserId] IS NULL) OR ([ExportedAtUtc] IS NOT NULL AND [ExportedByUserId] IS NOT NULL)");
 
-                            t.HasCheckConstraint("CK_DailySessions_ExportedStatusMetadata", "[Status] NOT IN (4, 5) OR ([ExportedAtUtc] IS NOT NULL AND [ExportedByUserId] IS NOT NULL)");
+                            t.HasCheckConstraint("CK_DailySessions_ExportedStatusMetadata", "[Status] NOT IN (4, 5) OR ([Status] = 4 AND [ExportedAtUtc] IS NOT NULL AND [ExportedByUserId] IS NOT NULL) OR ([Status] = 5 AND (([ExportedAtUtc] IS NOT NULL AND [ExportedByUserId] IS NOT NULL) OR ([ExportedAtUtc] IS NULL AND [ExportedByUserId] IS NULL AND [DeliveryFee] IS NOT NULL AND [DeliveryFee] = 0)))");
 
                             t.HasCheckConstraint("CK_DailySessions_OpenedClosedOrder", "[OpenedAtUtc] IS NULL OR [ClosedAtUtc] IS NULL OR [ClosedAtUtc] >= [OpenedAtUtc]");
 
@@ -389,7 +386,6 @@ namespace MasnadFood.EF.Migrations
                         .HasDefaultValueSql("SYSUTCDATETIME()");
 
                     b.Property<bool>("IsActive")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
 
@@ -428,12 +424,10 @@ namespace MasnadFood.EF.Migrations
                         .HasColumnType("int");
 
                     b.Property<bool>("IsArchived")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(false);
 
                     b.Property<bool>("IsAvailable")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
 
@@ -499,7 +493,6 @@ namespace MasnadFood.EF.Migrations
                         .HasColumnType("int");
 
                     b.Property<int>("OrderRevision")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(1);
 
@@ -510,7 +503,6 @@ namespace MasnadFood.EF.Migrations
                         .HasColumnType("rowversion");
 
                     b.Property<int>("Status")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(1);
 
@@ -666,6 +658,78 @@ namespace MasnadFood.EF.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MasnadFood.Core.Entities.OrderPayment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrderRevision")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("PerformedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("ReversedPaymentId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TransactionType")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OperationId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_OrderPayments_OperationId");
+
+                    b.HasIndex("ReversedPaymentId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_OrderPayments_ReversedPaymentId")
+                        .HasFilter("[ReversedPaymentId] IS NOT NULL");
+
+                    b.HasIndex("PerformedByUserId", "OccurredAtUtc")
+                        .HasDatabaseName("IX_OrderPayments_PerformedByUserId_OccurredAtUtc");
+
+                    b.HasIndex("OrderId", "OrderRevision", "OccurredAtUtc")
+                        .HasDatabaseName("IX_OrderPayments_OrderId_OrderRevision_OccurredAtUtc");
+
+                    b.ToTable("OrderPayments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderPayments_Amount_Positive", "[Amount] > 0");
+
+                            t.HasCheckConstraint("CK_OrderPayments_OperationId_NotEmpty", "[OperationId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_OrderPayments_OrderRevision_Positive", "[OrderRevision] >= 1");
+
+                            t.HasCheckConstraint("CK_OrderPayments_ReversalReason_Required", "[TransactionType] = 1 OR ([Note] IS NOT NULL AND LEN(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE(REPLACE([Note], NCHAR(9), N''), NCHAR(10), N''), NCHAR(13), N''), NCHAR(160), N'')))) > 0)");
+
+                            t.HasCheckConstraint("CK_OrderPayments_SelfReference_NotEqual", "[ReversedPaymentId] IS NULL OR [ReversedPaymentId] <> [Id]");
+
+                            t.HasCheckConstraint("CK_OrderPayments_TransactionType_ReversedPayment", "([TransactionType] = 1 AND [ReversedPaymentId] IS NULL) OR ([TransactionType] = 2 AND [ReversedPaymentId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_OrderPayments_TransactionType_Valid", "[TransactionType] IN (1, 2)");
+                        });
+                });
+
             modelBuilder.Entity("MasnadFood.Core.Entities.SystemSetting", b =>
                 {
                     b.Property<int>("Id")
@@ -676,26 +740,22 @@ namespace MasnadFood.EF.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<TimeOnly>("ClosingTime")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("time(0)")
                         .HasDefaultValue(new TimeOnly(10, 50, 0));
 
                     b.Property<string>("CompanyName")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)")
                         .HasDefaultValue("Mosnad");
 
                     b.Property<string>("CurrencyCode")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)")
                         .HasDefaultValue("YER");
 
                     b.Property<decimal>("DailyBudget")
-                        .ValueGeneratedOnAdd()
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)")
                         .HasDefaultValue(5000m);
@@ -719,7 +779,6 @@ namespace MasnadFood.EF.Migrations
 
                     b.Property<string>("TimeZoneId")
                         .IsRequired()
-                        .ValueGeneratedOnAdd()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)")
                         .HasDefaultValue("Asia/Aden");
@@ -958,6 +1017,32 @@ namespace MasnadFood.EF.Migrations
                     b.Navigation("Order");
                 });
 
+            modelBuilder.Entity("MasnadFood.Core.Entities.OrderPayment", b =>
+                {
+                    b.HasOne("MasnadFood.Core.Entities.Order", "Order")
+                        .WithMany("Payments")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MasnadFood.Core.Entities.ApplicationUser", "PerformedByUser")
+                        .WithMany()
+                        .HasForeignKey("PerformedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MasnadFood.Core.Entities.OrderPayment", "ReversedPayment")
+                        .WithOne()
+                        .HasForeignKey("MasnadFood.Core.Entities.OrderPayment", "ReversedPaymentId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("Order");
+
+                    b.Navigation("PerformedByUser");
+
+                    b.Navigation("ReversedPayment");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
                 {
                     b.HasOne("MasnadFood.Core.Entities.ApplicationRole", null)
@@ -1034,6 +1119,8 @@ namespace MasnadFood.EF.Migrations
                     b.Navigation("Approvals");
 
                     b.Navigation("Items");
+
+                    b.Navigation("Payments");
                 });
 #pragma warning restore 612, 618
         }

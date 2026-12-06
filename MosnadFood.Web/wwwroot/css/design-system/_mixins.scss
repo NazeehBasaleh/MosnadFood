@@ -1,0 +1,69 @@
+// ==========================================================================
+// Masnad Food — Reusable Sass Mixins
+// ==========================================================================
+@use 'dimensions' as d;
+
+@mixin mf-respond($bp) {
+  @if $bp == sm {
+    @media (min-width: d.$bp-sm) { @content; }
+  } @else if $bp == md {
+    @media (min-width: d.$bp-md) { @content; }
+  } @else if $bp == lg {
+    @media (min-width: d.$bp-lg) { @content; }
+  } @else if $bp == xl {
+    @media (min-width: d.$bp-xl) { @content; }
+  }
+}
+
+@mixin mf-focus-ring($variant: 'brand') {
+  outline: none;
+  @if $variant == 'brand' {
+    box-shadow: var(--mf-focus-brand);
+  } @else if $variant == 'danger' {
+    box-shadow: var(--mf-focus-danger);
+  } @else {
+    box-shadow: var(--mf-focus-neutral);
+  }
+}
+
+@mixin mf-surface-card($interactive: false) {
+  background-color: var(--mf-bg-surface);
+  border: var(--mf-border-thin) solid var(--mf-border-default);
+  border-radius: var(--mf-radius-lg);
+  box-shadow: var(--mf-shadow-card);
+
+  @if $interactive {
+    transition: transform var(--mf-dur-fast) var(--mf-ease),
+                box-shadow var(--mf-dur-fast) var(--mf-ease),
+                border-color var(--mf-dur-fast) var(--mf-ease);
+
+    &:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--mf-shadow-hover);
+      border-color: var(--mf-border-strong);
+    }
+  }
+}
+
+@mixin mf-truncate($lines: 1) {
+  @if $lines == 1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  } @else {
+    display: -webkit-box;
+    -webkit-line-clamp: $lines;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+
+@mixin mf-tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+@mixin mf-status-pill($bg-var, $fg-var) {
+  background-color: var($bg-var);
+  color: var($fg-var);
+}

@@ -1,0 +1,19 @@
+// ==========================================================================
+// Masnad Food — Design System Entry Point
+// Output: mosnadfood.css
+// ==========================================================================
+@use 'tokens';
+@use 'typography';
+@use 'components';
+
+// Scoped App Shell Base (Safe alongside Bootstrap / MudBlazor)
+.mf-app {
+  font-family: var(--mf-font-sans);
+  font-size: var(--mf-text-base);
+  line-height: var(--mf-lh-base);
+  color: var(--mf-text-primary);
+  background-color: var(--mf-bg-canvas);
+  text-align: start;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}

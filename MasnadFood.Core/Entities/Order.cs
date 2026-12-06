@@ -32,6 +32,8 @@ public class Order : IAuditableEntity
 
     public ICollection<OrderApproval> Approvals { get; set; } = new List<OrderApproval>();
 
+    public ICollection<OrderPayment> Payments { get; set; } = new List<OrderPayment>();
+
     /// <summary>
     /// Calculated total of currently loaded <see cref="Items"/>.
     /// Valid ONLY when the complete <see cref="Items"/> collection has been loaded;

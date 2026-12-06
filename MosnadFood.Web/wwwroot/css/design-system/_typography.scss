@@ -1,0 +1,124 @@
+// ==========================================================================
+// Masnad Food — Typography System ('Readex Pro')
+// Arabic, English & Numerals unified font scale with tabular numbers.
+// ==========================================================================
+@use 'mixins' as m;
+
+:root {
+  // Font Families
+  --mf-font-sans: 'Readex Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mf-font-mono: ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', monospace;
+
+  // Type Scale
+  --mf-text-xs:      0.75rem;    // 12px
+  --mf-text-sm:      0.875rem;   // 14px
+  --mf-text-base:    0.9375rem;  // 15px
+  --mf-text-lg:      1.0625rem;  // 17px
+  --mf-text-xl:      1.25rem;    // 20px
+  --mf-text-2xl:     1.5rem;     // 24px
+  --mf-text-3xl:     1.875rem;   // 30px
+  --mf-text-display: 2.25rem;    // 36px
+
+  // Line Heights
+  --mf-lh-tight:   1.25;
+  --mf-lh-snug:    1.4;
+  --mf-lh-base:    1.6;
+  --mf-lh-relaxed: 1.75;
+
+  // Font Weights (Readex Pro 300;400;500;600;700)
+  --mf-fw-light:    300;
+  --mf-fw-regular:  400;
+  --mf-fw-medium:   500;
+  --mf-fw-semibold: 600;
+  --mf-fw-bold:     700;
+}
+
+.mf-display {
+  margin: 0;
+  font-family: var(--mf-font-sans);
+  font-size: var(--mf-text-display);
+  font-weight: var(--mf-fw-bold);
+  line-height: var(--mf-lh-tight);
+  color: var(--mf-text-primary);
+  text-align: start;
+}
+
+.mf-h1 {
+  margin: 0;
+  font-family: var(--mf-font-sans);
+  font-size: var(--mf-text-3xl);
+  font-weight: var(--mf-fw-bold);
+  line-height: var(--mf-lh-tight);
+  color: var(--mf-text-primary);
+  text-align: start;
+}
+
+.mf-h2 {
+  margin: 0;
+  font-family: var(--mf-font-sans);
+  font-size: var(--mf-text-2xl);
+  font-weight: var(--mf-fw-semibold);
+  line-height: var(--mf-lh-snug);
+  color: var(--mf-text-primary);
+  text-align: start;
+}
+
+.mf-h3 {
+  margin: 0;
+  font-family: var(--mf-font-sans);
+  font-size: var(--mf-text-xl);
+  font-weight: var(--mf-fw-semibold);
+  line-height: var(--mf-lh-snug);
+  color: var(--mf-text-primary);
+  text-align: start;
+}
+
+.mf-h4 {
+  margin: 0;
+  font-family: var(--mf-font-sans);
+  font-size: var(--mf-text-lg);
+  font-weight: var(--mf-fw-semibold);
+  line-height: var(--mf-lh-snug);
+  color: var(--mf-text-primary);
+  text-align: start;
+}
+
+.mf-body {
+  font-family: var(--mf-font-sans);
+  font-size: var(--mf-text-base);
+  font-weight: var(--mf-fw-regular);
+  line-height: var(--mf-lh-base);
+  color: var(--mf-text-primary);
+  text-align: start;
+}
+
+.mf-body-sm {
+  font-family: var(--mf-font-sans);
+  font-size: var(--mf-text-sm);
+  font-weight: var(--mf-fw-regular);
+  line-height: var(--mf-lh-snug);
+  color: var(--mf-text-secondary);
+  text-align: start;
+}
+
+.mf-caption {
+  font-family: var(--mf-font-sans);
+  font-size: var(--mf-text-xs);
+  font-weight: var(--mf-fw-regular);
+  line-height: var(--mf-lh-snug);
+  color: var(--mf-text-muted);
+  text-align: start;
+}
+
+.mf-price,
+.mf-num {
+  @include m.mf-tabular-nums;
+  font-family: var(--mf-font-sans);
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.mf-price {
+  font-weight: var(--mf-fw-semibold);
+  color: var(--mf-text-primary);
+}

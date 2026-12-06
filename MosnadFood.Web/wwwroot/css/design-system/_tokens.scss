@@ -1,0 +1,174 @@
+// ==========================================================================
+// Masnad Food — Semantic Tokens (Light Default + Dark Mode Overrides)
+// Emits CSS Custom Properties (--mf-*) only.
+// ==========================================================================
+@use 'sass:color';
+@use 'primitives' as p;
+@use 'dimensions' as d;
+
+:root {
+  // Surfaces
+  --mf-bg-canvas:         #{p.$neutral-50};
+  --mf-bg-surface:        #{p.$neutral-0};
+  --mf-bg-surface-subtle: #{p.$neutral-25};
+  --mf-bg-surface-muted:  #{p.$neutral-100};
+  --mf-bg-surface-dark:   #{p.$navy-900};
+  --mf-bg-overlay:        #{color.change(p.$navy-950, $alpha: 0.56)};
+
+  // Brand Primary (Warm Coral)
+  --mf-primary:        #{p.$coral-600};
+  --mf-primary-hover:  #{p.$coral-700};
+  --mf-primary-active: #{p.$coral-800};
+  --mf-primary-50:     #{p.$coral-50};
+  --mf-primary-100:    #{p.$coral-100};
+  --mf-primary-200:    #{p.$coral-200};
+
+  // Brand Secondary (Mosnad Navy)
+  --mf-secondary:       #{p.$navy-900};
+  --mf-secondary-hover: #{p.$navy-800};
+  --mf-secondary-soft:  #{p.$navy-50};
+  --mf-secondary-text:  #{p.$navy-600};
+
+  // Promo Accent & Gradient
+  --mf-promo-accent:   #{p.$magenta-500};
+  --mf-brand-gradient: #{p.$brand-gradient};
+
+  // Typography Colors
+  --mf-text-primary:     #{p.$navy-900};
+  --mf-text-secondary:   #{p.$neutral-600};
+  --mf-text-muted:       #{p.$neutral-500};
+  --mf-text-placeholder: #{p.$neutral-400};
+  --mf-text-on-primary:  #{p.$neutral-0};
+  --mf-text-on-dark:     #{p.$neutral-0};
+
+  // Borders & Border Widths
+  --mf-border-default:      #{p.$neutral-200};
+  --mf-border-strong:       #{p.$neutral-300};
+  --mf-border-brand:        #{p.$coral-600};
+  --mf-border-brand-subtle: #{p.$coral-200};
+
+  --mf-border-thin:   #{d.$border-width-thin};
+  --mf-border-medium: #{d.$border-width-medium};
+  --mf-border-thick:  #{d.$border-width-thick};
+  --mf-border-focus:  #{d.$border-width-focus};
+
+  // Focus Rings
+  --mf-focus-brand:   0 0 0 #{d.$border-width-focus} #{color.change(p.$coral-600, $alpha: 0.22)};
+  --mf-focus-neutral: 0 0 0 #{d.$border-width-focus} #{color.change(p.$navy-900, $alpha: 0.16)};
+  --mf-focus-danger:  0 0 0 #{d.$border-width-focus} #{color.change(p.$red-600, $alpha: 0.22)};
+
+  // Order & Restaurant Statuses
+  --mf-status-open-bg:       #{p.$green-50};
+  --mf-status-open-fg:       #{p.$green-700};
+  --mf-status-preparing-bg:  #{p.$amber-50};
+  --mf-status-preparing-fg:  #{p.$amber-700};
+  --mf-status-delivering-bg: #{p.$sky-50};
+  --mf-status-delivering-fg: #{p.$sky-700};
+  --mf-status-closed-bg:     #{p.$red-50};
+  --mf-status-closed-fg:     #{p.$red-700};
+  --mf-rating-star:          #{p.$amber-500};
+
+  // Spacing Scale
+  --mf-space-0:  #{d.$space-0};
+  --mf-space-1:  #{d.$space-4};
+  --mf-space-2:  #{d.$space-8};
+  --mf-space-3:  #{d.$space-12};
+  --mf-space-4:  #{d.$space-16};
+  --mf-space-5:  #{d.$space-20};
+  --mf-space-6:  #{d.$space-24};
+  --mf-space-7:  #{d.$space-32};
+  --mf-space-8:  #{d.$space-40};
+  --mf-space-9:  #{d.$space-48};
+  --mf-space-10: #{d.$space-56};
+  --mf-space-11: #{d.$space-64};
+
+  // Border Radius
+  --mf-radius-sm:   #{d.$radius-8};
+  --mf-radius-md:   #{d.$radius-12};
+  --mf-radius-lg:   #{d.$radius-16};
+  --mf-radius-xl:   #{d.$radius-24};
+  --mf-radius-pill: #{d.$radius-full};
+
+  // Control & Icon Sizes
+  --mf-control-sm: #{d.$size-control-sm};
+  --mf-control-md: #{d.$size-control-md};
+  --mf-control-lg: #{d.$size-control-lg};
+  --mf-touch-min:  #{d.$size-touch-min};
+  --mf-icon-sm:    #{d.$size-icon-sm};
+  --mf-icon-md:    #{d.$size-icon-md};
+  --mf-icon-lg:    #{d.$size-icon-lg};
+
+  // Layout
+  --mf-container-sm:  #{d.$container-sm};
+  --mf-container-md:  #{d.$container-md};
+  --mf-container-lg:  #{d.$container-lg};
+  --mf-container-xl:  #{d.$container-xl};
+  --mf-sidebar-width: #{d.$sidebar-width};
+  --mf-topbar-height: #{d.$topbar-height};
+
+  // Elevation & Motion
+  --mf-shadow-sm:    #{d.$shadow-sm};
+  --mf-shadow-card:  #{d.$shadow-card};
+  --mf-shadow-hover: #{d.$shadow-hover};
+  --mf-shadow-modal: #{d.$shadow-modal};
+
+  --mf-dur-fast:   #{d.$dur-fast};
+  --mf-dur-normal: #{d.$dur-normal};
+  --mf-dur-slow:   #{d.$dur-slow};
+  --mf-ease:       #{d.$ease-standard};
+
+  // Z-Index Layers
+  --mf-z-base:     #{d.$z-base};
+  --mf-z-dropdown: #{d.$z-dropdown};
+  --mf-z-sticky:   #{d.$z-sticky};
+  --mf-z-overlay:  #{d.$z-overlay};
+  --mf-z-modal:    #{d.$z-modal};
+  --mf-z-toast:    #{d.$z-toast};
+}
+
+[data-theme="dark"],
+.mf-dark {
+  --mf-bg-canvas:         #{p.$navy-950};
+  --mf-bg-surface:        #{p.$navy-900};
+  --mf-bg-surface-subtle: #{p.$navy-800};
+  --mf-bg-surface-muted:  #{p.$navy-700};
+  --mf-bg-overlay:        #{color.change(p.$black, $alpha: 0.72)};
+
+  --mf-primary:        #{p.$coral-500};
+  --mf-primary-hover:  #{p.$coral-400};
+  --mf-primary-active: #{p.$coral-600};
+  --mf-primary-50:     #{color.change(p.$coral-500, $alpha: 0.16)};
+  --mf-primary-100:    #{color.change(p.$coral-500, $alpha: 0.24)};
+  --mf-primary-200:    #{color.change(p.$coral-400, $alpha: 0.34)};
+
+  --mf-secondary:       #{p.$navy-700};
+  --mf-secondary-hover: #{p.$navy-600};
+  --mf-secondary-soft:  #{color.change(p.$navy-400, $alpha: 0.18)};
+  --mf-secondary-text:  #{p.$navy-200};
+
+  --mf-text-primary:     #{p.$neutral-0};
+  --mf-text-secondary:   #{p.$navy-200};
+  --mf-text-muted:       #{p.$navy-300};
+  --mf-text-placeholder: #{p.$navy-400};
+
+  --mf-border-default:      #{color.change(p.$neutral-0, $alpha: 0.10)};
+  --mf-border-strong:       #{color.change(p.$neutral-0, $alpha: 0.18)};
+  --mf-border-brand:        #{p.$coral-500};
+  --mf-border-brand-subtle: #{color.change(p.$coral-400, $alpha: 0.32)};
+
+  --mf-focus-brand:   0 0 0 #{d.$border-width-focus} #{color.change(p.$coral-400, $alpha: 0.32)};
+  --mf-focus-neutral: 0 0 0 #{d.$border-width-focus} #{color.change(p.$navy-200, $alpha: 0.24)};
+  --mf-focus-danger:  0 0 0 #{d.$border-width-focus} #{color.change(p.$red-400, $alpha: 0.32)};
+
+  --mf-status-open-bg:       #{color.change(p.$green-400, $alpha: 0.14)};
+  --mf-status-open-fg:       #{p.$green-400};
+  --mf-status-preparing-bg:  #{color.change(p.$amber-400, $alpha: 0.14)};
+  --mf-status-preparing-fg:  #{p.$amber-400};
+  --mf-status-delivering-bg: #{color.change(p.$sky-400, $alpha: 0.14)};
+  --mf-status-delivering-fg: #{p.$sky-400};
+  --mf-status-closed-bg:     #{color.change(p.$red-400, $alpha: 0.16)};
+  --mf-status-closed-fg:     #{p.$red-400};
+
+  --mf-shadow-card:  #{d.$shadow-dark-card};
+  --mf-shadow-hover: #{d.$shadow-dark-hover};
+}

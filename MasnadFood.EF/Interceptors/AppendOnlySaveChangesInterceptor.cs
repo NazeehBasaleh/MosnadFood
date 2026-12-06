@@ -5,7 +5,7 @@ using MasnadFood.Core.Entities;
 namespace MasnadFood.EF.Interceptors;
 
 /// <summary>
-/// Enforces append-only semantics on <see cref="OrderApproval"/> and <see cref="AuditLog"/>,
+/// Enforces append-only semantics on <see cref="OrderApproval"/>, <see cref="AuditLog"/>, and <see cref="OrderPayment"/>,
 /// and blocks physical deletion of <see cref="ApplicationUser"/> (accounts must be deactivated via <c>IsActive = false</c>)
 /// for tracked EF Core <c>SaveChanges</c> and <c>SaveChangesAsync</c> operations.
 /// Note: Direct SQL, <c>ExecuteUpdate</c>, and <c>ExecuteDelete</c> bypass change-tracker interceptors
@@ -45,7 +45,7 @@ public sealed class AppendOnlySaveChangesInterceptor : SaveChangesInterceptor
                     "Physical deletion of ApplicationUser is prohibited. Deactivate the account by setting IsActive = false.");
             }
 
-            if (entry.Entity is not (OrderApproval or AuditLog))
+            if (entry.Entity is not (OrderApproval or AuditLog or OrderPayment))
             {
                 continue;
             }

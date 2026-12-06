@@ -30,7 +30,7 @@ public sealed class DailySessionConfiguration : IEntityTypeConfiguration<DailySe
                 "([CompletedAtUtc] IS NULL AND [CompletedByUserId] IS NULL) OR ([CompletedAtUtc] IS NOT NULL AND [CompletedByUserId] IS NOT NULL)");
             t.HasCheckConstraint(
                 "CK_DailySessions_ExportedStatusMetadata",
-                "[Status] NOT IN (4, 5) OR ([ExportedAtUtc] IS NOT NULL AND [ExportedByUserId] IS NOT NULL)");
+                "[Status] NOT IN (4, 5) OR ([Status] = 4 AND [ExportedAtUtc] IS NOT NULL AND [ExportedByUserId] IS NOT NULL) OR ([Status] = 5 AND (([ExportedAtUtc] IS NOT NULL AND [ExportedByUserId] IS NOT NULL) OR ([ExportedAtUtc] IS NULL AND [ExportedByUserId] IS NULL AND [DeliveryFee] IS NOT NULL AND [DeliveryFee] = 0)))");
             t.HasCheckConstraint(
                 "CK_DailySessions_CompletedRequiresDeliveryFee",
                 "[Status] <> 5 OR ([DeliveryFee] IS NOT NULL AND [CompletedAtUtc] IS NOT NULL AND [CompletedByUserId] IS NOT NULL)");

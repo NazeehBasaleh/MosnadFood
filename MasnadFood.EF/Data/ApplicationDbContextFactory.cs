@@ -10,6 +10,9 @@ namespace MasnadFood.EF.Data;
 /// </summary>
 public sealed class ApplicationDbContextFactory : IDesignTimeDbContextFactory<ApplicationDbContext>
 {
+
+    private const string FallbackConnection = "Server=db85388.public.databaseasp.net; Database=db85388; User Id=db85388; Password=B@n76G-kq_5X; Encrypt=False; MultipleActiveResultSets=True;";
+
     public ApplicationDbContext CreateDbContext(string[] args)
     {
         var connectionString = ResolveConnectionString(args);

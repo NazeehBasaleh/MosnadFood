@@ -83,3 +83,5 @@ c:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\ref
 c:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\MosnadFood.Web.pdb
 c:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\MosnadFood.Web.genruntimeconfig.cache
 c:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\ref\MosnadFood.Web.dll
+C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\MosnadFood.Web.sourcelink.json
+C:\Users\nazee\Documents\GitHub\Masnad Food\MosnadFood.Web\obj\Debug\net10.0\compressed\hvm560sz9c-{0}-7u2c95cukt-7u2c95cukt.gz
