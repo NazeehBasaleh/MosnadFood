@@ -8,81 +8,76 @@
 @using MosnadFood.Web.Services.Errors
 @inject IReportsApiClient ReportsClient
 @inject NavigationManager Navigation
+@inject IServiceProvider ServiceProvider
 
 <PageTitle>التقارير المالية — مسند فود</PageTitle>
 
 <div class="d-flex flex-column gap-4">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-        <div>
-            <h1 class="mf-h2 mb-1">التقارير المالية ومشاركة الموظفين</h1>
-            <p class="mf-body-sm mb-0">تقارير معتمدة من الخادم للجلسات اليومية، الفترات الزمنية، والمستحقات المالية للموظفين والشركة.</p>
-        </div>
+        <h1 class="mf-h2 mb-0">التقارير المالية</h1>
 
-        <Button Variant="ButtonVariant.Outline" Disabled="@_isLoading" OnClick="RefreshActiveTabAsync">
-            تحديث التقرير
+        <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" Disabled="@_isLoading" OnClick="RefreshActiveTabAsync">
+            <IconsaxIcon Name="IconsaxIconName.Refresh" Class="mf-icon-sm" />
+            <span>تحديث</span>
         </Button>
     </div>
 
-    <div class="d-flex flex-wrap gap-2" role="tablist" aria-label="تبويبات التقارير المالية">
+    <div class="mf-tabs" role="tablist" aria-label="تبويبات التقارير المالية">
         <button type="button"
                 role="tab"
                 aria-selected="@(_activeTab == ReportsTab.Daily ? "true" : "false")"
-                class="@($"mf-pill {(_activeTab == ReportsTab.Daily ? "is-active" : null)}")"
+                class="@($"mf-tabs__item {(_activeTab == ReportsTab.Daily ? "is-active" : null)}")"
                 @onclick="() => SwitchTabAsync(ReportsTab.Daily)">
-            التقرير المالي اليومي
+            التقرير اليومي
         </button>
 
         <button type="button"
                 role="tab"
                 aria-selected="@(_activeTab == ReportsTab.Period ? "true" : "false")"
-                class="@($"mf-pill {(_activeTab == ReportsTab.Period ? "is-active" : null)}")"
+                class="@($"mf-tabs__item {(_activeTab == ReportsTab.Period ? "is-active" : null)}")"
                 @onclick="() => SwitchTabAsync(ReportsTab.Period)">
-            تقرير الفترة (يومي / أسبوعي / شهري / مخصص)
+            تقرير الفترة
         </button>
 
         <button type="button"
                 role="tab"
                 aria-selected="@(_activeTab == ReportsTab.Participation ? "true" : "false")"
-                class="@($"mf-pill {(_activeTab == ReportsTab.Participation ? "is-active" : null)}")"
+                class="@($"mf-tabs__item {(_activeTab == ReportsTab.Participation ? "is-active" : null)}")"
                 @onclick="() => SwitchTabAsync(ReportsTab.Participation)">
             مشاركة الموظفين
         </button>
     </div>
 
-    @if (!string.IsNullOrWhiteSpace(_validationError))
+    @if (_error is not null && !HasActiveTabData)
     {
-        <Alert Variant="AlertVariant.Warning"
-               Title="تحقق من نطاق التاريخ"
-               Description="@_validationError" />
+        <div class="mf-dash__retry" role="alert">
+            <div>
+                <strong>تعذّر تحميل التقرير</strong>
+                <p class="mf-body-sm mb-0">@_error.UserMessageAr</p>
+            </div>
+            <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="RefreshActiveTabAsync">
+                إعادة المحاولة
+            </Button>
+        </div>
     }
-
-    @if (_error is not null)
+    else if (_activeTab == ReportsTab.Daily)
     {
-        <Alert Variant="AlertVariant.Danger"
-               Title="تعذّر تحميل التقرير"
-               Description="@_error.UserMessageAr" />
-    }
-
-    @if (_activeTab == ReportsTab.Daily)
-    {
-        <Card Title="اختيار يوم التقرير">
-            <div class="row g-3 align-items-end">
-                <div class="col-12 col-md-4">
+        <div class="mf-sessions__toolbar">
+            <div class="d-flex flex-wrap align-items-end gap-2">
+                <div style="min-width: 170px;">
                     <Input Id="report-daily-date" Label="تاريخ العمل" Type="date" @bind-Value="_dailyDateText" />
                 </div>
-                <div class="col-12 col-md-3">
-                    <Button Variant="ButtonVariant.Primary" Disabled="@_isLoading" OnClick="LoadDailyReportAsync">
-                        عرض التقرير اليومي
-                    </Button>
-                </div>
+                <Button Variant="ButtonVariant.Primary" Disabled="@_isLoading" OnClick="LoadDailyReportAsync">
+                    عرض التقرير
+                </Button>
             </div>
-        </Card>
+        </div>
 
         @if (_isLoading)
         {
-            <Card Title="جارٍ تحميل التقرير المالي اليومي...">
+            <div class="mf-panel p-4">
                 <Skeleton Variant="SkeletonVariant.Rect" />
-            </Card>
+            </div>
         }
         else if (_dailyReport is { } daily)
         {
@@ -99,93 +94,72 @@
                     ? AdminOrderFormatting.DescribeDailySessionStatus(daily.SessionStatus.Value)
                     : (LabelAr: "غير محدد", Badge: BadgeVariant.Neutral);
 
-                <Card Title="@($"ملخص الجلسة — {daily.RestaurantName ?? "المطعم"}")"
-                      Description="@($"تاريخ العمل: {daily.BusinessDate:yyyy-MM-dd}")">
-                    <HeaderActions>
+                <div class="mf-panel p-3 p-md-4 d-flex flex-column gap-3">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <div>
+                            <h2 class="mf-h4 mb-1">@(daily.RestaurantName ?? "المطعم")</h2>
+                            <span class="mf-body-sm mf-tabular" dir="ltr">@daily.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                        </div>
                         <div class="d-flex flex-wrap gap-2">
                             <Badge Variant="@statusMeta.Badge">@statusMeta.LabelAr</Badge>
                             <Badge Variant="@compMeta.Badge">@compMeta.LabelAr</Badge>
                         </div>
-                    </HeaderActions>
-                    <ChildContent>
-                        <div class="d-flex flex-column gap-3">
-                            <Alert Variant="@(daily.FinancialCompletenessStatus == FinancialCompletenessStatus.Complete ? AlertVariant.Success : AlertVariant.Info)"
-                                   Title="@compMeta.LabelAr"
-                                   Description="@compMeta.DescriptionAr" />
+                    </div>
 
-                            @if (daily.ProjectedPendingMealCost > 0m || daily.ProjectedPendingExcess > 0m)
-                            {
-                                <Alert Variant="AlertVariant.Warning"
-                                       Title="تقديرات طلبات بانتظار الاعتماد"
-                                       Description="@($"توجد طلبات معلقة بقيمة وجبات متوقعة {EmployeeStatusFormatting.FormatMoney(daily.ProjectedPendingMealCost, daily.CurrencyCode)} وزيادة متوقعة {EmployeeStatusFormatting.FormatMoney(daily.ProjectedPendingExcess, daily.CurrencyCode)} غير داخلة في الإجمالي المعتمد بعد.")" />
-                            }
+                    <p class="mf-body-sm mb-0">@compMeta.DescriptionAr</p>
 
-                            <div class="row g-3">
-                                <div class="col-6 col-md-3">
-                                    <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
-                                        <div class="mf-body-sm">إجمالي الوجبات</div>
-                                        <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(daily.TotalMealCost, daily.CurrencyCode)</strong>
-                                    </div>
-                                </div>
-                                <div class="col-6 col-md-3">
-                                    <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
-                                        <div class="mf-body-sm">حصة الشركة للطعام</div>
-                                        <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(daily.TotalCompanyFoodShare, daily.CurrencyCode)</strong>
-                                    </div>
-                                </div>
-                                <div class="col-6 col-md-3">
-                                    <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
-                                        <div class="mf-body-sm">إجمالي زيادة الموظفين</div>
-                                        <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(daily.TotalEmployeeExcess, daily.CurrencyCode)</strong>
-                                    </div>
-                                </div>
-                                <div class="col-6 col-md-3">
-                                    <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
-                                        <div class="mf-body-sm">رسوم التوصيل</div>
-                                        <strong class="mf-h4" dir="ltr">@ReportsAndAuditFormatting.FormatNullableMoney(daily.DeliveryFee, daily.CurrencyCode)</strong>
-                                    </div>
-                                </div>
+                    @if (daily.ProjectedPendingMealCost > 0m || daily.ProjectedPendingExcess > 0m)
+                    {
+                        <p class="mf-settlement-notice mb-0">
+                            توجد طلبات بانتظار الموافقة بقيمة وجبات متوقعة <strong class="mf-tabular" dir="ltr">@EmployeeStatusFormatting.FormatMoney(daily.ProjectedPendingMealCost, daily.CurrencyCode)</strong> وزيادة متوقعة <strong class="mf-tabular" dir="ltr">@EmployeeStatusFormatting.FormatMoney(daily.ProjectedPendingExcess, daily.CurrencyCode)</strong>.
+                        </p>
+                    }
 
-                                <div class="col-6 col-md-3">
-                                    <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
-                                        <div class="mf-body-sm">المحصّل من الزيادات</div>
-                                        <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(daily.TotalCollectedExcess, daily.CurrencyCode)</strong>
-                                    </div>
-                                </div>
-                                <div class="col-6 col-md-3">
-                                    <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
-                                        <div class="mf-body-sm">المتبقي غير المحصّل</div>
-                                        <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(daily.TotalOutstandingExcess, daily.CurrencyCode)</strong>
-                                        <div class="mf-body-sm">موظفون متأخرون: @daily.EmployeesWithOutstandingExcessCount</div>
-                                    </div>
-                                </div>
-                                <div class="col-6 col-md-3">
-                                    <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
-                                        <div class="mf-body-sm">تكلفة الشركة النهائية</div>
-                                        <strong class="mf-h4" dir="ltr">@ReportsAndAuditFormatting.FormatNullableMoney(daily.CompanyTotalCost, daily.CurrencyCode)</strong>
-                                    </div>
-                                </div>
-                                <div class="col-6 col-md-3">
-                                    <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
-                                        <div class="mf-body-sm">الإجمالي الكلي</div>
-                                        <strong class="mf-h4" dir="ltr">@ReportsAndAuditFormatting.FormatNullableMoney(daily.GrandTotal, daily.CurrencyCode)</strong>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="d-flex flex-wrap gap-3 mf-body-sm">
-                                <span>الموظفون المؤهلون: <strong>@daily.EligibleEmployeesCount</strong></span>
-                                <span>الطلبات المؤكدة: <strong>@daily.ConfirmedOrdersCount</strong></span>
-                                <span>دون طلب مؤكد: <strong>@daily.EmployeesWithoutConfirmedOrderCount</strong></span>
-                                <span>موافقات ذاتية: <strong>@daily.SelfApprovedOrdersCount</strong> (<span dir="ltr">@EmployeeStatusFormatting.FormatMoney(daily.SelfApprovedExcessTotal, daily.CurrencyCode)</span>)</span>
-                            </div>
+                    <div class="mf-dash__metrics">
+                        <div class="mf-dash__metric">
+                            <span class="mf-dash__metric-label">إجمالي الوجبات</span>
+                            <strong class="mf-dash__metric-value mf-tabular" dir="ltr">@EmployeeStatusFormatting.FormatMoney(daily.TotalMealCost, daily.CurrencyCode)</strong>
                         </div>
-                    </ChildContent>
-                </Card>
+                        <div class="mf-dash__metric">
+                            <span class="mf-dash__metric-label">حصة الشركة للطعام</span>
+                            <strong class="mf-dash__metric-value mf-tabular" dir="ltr">@EmployeeStatusFormatting.FormatMoney(daily.TotalCompanyFoodShare, daily.CurrencyCode)</strong>
+                        </div>
+                        <div class="mf-dash__metric">
+                            <span class="mf-dash__metric-label">إجمالي الزيادات</span>
+                            <strong class="mf-dash__metric-value mf-tabular" dir="ltr">@EmployeeStatusFormatting.FormatMoney(daily.TotalEmployeeExcess, daily.CurrencyCode)</strong>
+                        </div>
+                        <div class="mf-dash__metric">
+                            <span class="mf-dash__metric-label">رسوم التوصيل</span>
+                            <strong class="mf-dash__metric-value mf-tabular" dir="ltr">@ReportsAndAuditFormatting.FormatNullableMoney(daily.DeliveryFee, daily.CurrencyCode)</strong>
+                        </div>
+                        <div class="mf-dash__metric">
+                            <span class="mf-dash__metric-label">المحصّل من الزيادات</span>
+                            <strong class="mf-dash__metric-value mf-tabular" dir="ltr">@EmployeeStatusFormatting.FormatMoney(daily.TotalCollectedExcess, daily.CurrencyCode)</strong>
+                        </div>
+                        <div class="mf-dash__metric">
+                            <span class="mf-dash__metric-label">المتبقي للتحصيل</span>
+                            <strong class="mf-dash__metric-value mf-tabular" dir="ltr">@EmployeeStatusFormatting.FormatMoney(daily.TotalOutstandingExcess, daily.CurrencyCode)</strong>
+                            <span class="mf-body-sm">(@daily.EmployeesWithOutstandingExcessCount موظف)</span>
+                        </div>
+                        <div class="mf-dash__metric">
+                            <span class="mf-dash__metric-label">تكلفة الشركة النهائية</span>
+                            <strong class="mf-dash__metric-value mf-tabular" dir="ltr">@ReportsAndAuditFormatting.FormatNullableMoney(daily.CompanyTotalCost, daily.CurrencyCode)</strong>
+                        </div>
+                        <div class="mf-dash__metric">
+                            <span class="mf-dash__metric-label">الإجمالي الكلي</span>
+                            <strong class="mf-dash__metric-value mf-tabular" dir="ltr">@ReportsAndAuditFormatting.FormatNullableMoney(daily.GrandTotal, daily.CurrencyCode)</strong>
+                        </div>
+                    </div>
 
-                <Card FlushBody="true"
-                      Title="تفاصيل الطلبات المؤكدة لليوم"
-                      Description="@($"عدد الطلبات المؤكدة: {daily.Orders.Count}")">
+                    <div class="d-flex flex-wrap gap-3 mf-body-sm">
+                        <span>المؤهلون: <strong class="mf-tabular">@daily.EligibleEmployeesCount</strong></span>
+                        <span>الطلبات المؤكدة: <strong class="mf-tabular">@daily.ConfirmedOrdersCount</strong></span>
+                        <span>دون طلب: <strong class="mf-tabular">@daily.EmployeesWithoutConfirmedOrderCount</strong></span>
+                        <span>موافقات ذاتية: <strong class="mf-tabular">@daily.SelfApprovedOrdersCount</strong> (<span class="mf-tabular" dir="ltr">@EmployeeStatusFormatting.FormatMoney(daily.SelfApprovedExcessTotal, daily.CurrencyCode)</span>)</span>
+                    </div>
+                </div>
+
+                <Card FlushBody="true">
                     <ChildContent>
                         <div class="p-3 p-md-4">
                             <DataTable TItem="DailyFinancialOrderLineDto"
@@ -197,8 +171,8 @@
                                     <th>الموظف</th>
                                     <th>إجمالي الطلب</th>
                                     <th>حصة الشركة</th>
-                                    <th>زيادة الموظف</th>
-                                    <th>حالة التحصيل</th>
+                                    <th>الزيادة</th>
+                                    <th>التحصيل</th>
                                     <th>المحصّل / المتبقي</th>
                                 </HeaderTemplate>
                                 <RowTemplate Context="line">
@@ -216,15 +190,15 @@
                                                     <Badge Variant="BadgeVariant.Preparing">موافقة ذاتية</Badge>
                                                 }
                                             </div>
-                                            <span class="mf-body-sm">طلب #@line.OrderId · مراجعة #@line.OrderRevision</span>
+                                            <span class="mf-body-sm mf-tabular">#@line.OrderId · م#@line.OrderRevision</span>
                                         </div>
                                     </td>
-                                    <td dir="ltr"><strong>@EmployeeStatusFormatting.FormatMoney(line.OrderTotal, daily.CurrencyCode)</strong></td>
-                                    <td dir="ltr">@EmployeeStatusFormatting.FormatMoney(line.CompanyShare, daily.CurrencyCode)</td>
-                                    <td dir="ltr">@EmployeeStatusFormatting.FormatMoney(line.EmployeeShare, daily.CurrencyCode)</td>
+                                    <td class="mf-tabular" dir="ltr"><strong>@EmployeeStatusFormatting.FormatMoney(line.OrderTotal, daily.CurrencyCode)</strong></td>
+                                    <td class="mf-tabular" dir="ltr">@EmployeeStatusFormatting.FormatMoney(line.CompanyShare, daily.CurrencyCode)</td>
+                                    <td class="mf-tabular" dir="ltr">@EmployeeStatusFormatting.FormatMoney(line.EmployeeShare, daily.CurrencyCode)</td>
                                     <td><Badge Variant="@payMeta.Badge">@payMeta.LabelAr</Badge></td>
                                     <td>
-                                        <div class="d-flex flex-column mf-body-sm" dir="ltr">
+                                        <div class="d-flex flex-column mf-body-sm mf-tabular" dir="ltr">
                                             <span>محصّل: @EmployeeStatusFormatting.FormatMoney(line.CollectedExcessAmount, daily.CurrencyCode)</span>
                                             <span>متبقٍ: @EmployeeStatusFormatting.FormatMoney(line.OutstandingExcessAmount, daily.CurrencyCode)</span>
                                         </div>
@@ -239,137 +213,112 @@
     }
     else if (_activeTab == ReportsTab.Period)
     {
-        <Card Title="نطاق الفترة المالية">
-            <div class="d-flex flex-column gap-3">
-                <div class="d-flex flex-wrap gap-2">
-                    <Button Variant="@(_periodPreset == ReportPeriodPreset.Daily ? ButtonVariant.Primary : ButtonVariant.Outline)"
-                            Size="ComponentSize.Sm"
-                            OnClick="() => ApplyPeriodPresetAsync(ReportPeriodPreset.Daily)">
-                        اليوم
-                    </Button>
-                    <Button Variant="@(_periodPreset == ReportPeriodPreset.Weekly ? ButtonVariant.Primary : ButtonVariant.Outline)"
-                            Size="ComponentSize.Sm"
-                            OnClick="() => ApplyPeriodPresetAsync(ReportPeriodPreset.Weekly)">
-                        أسبوعي (آخر 7 أيام)
-                    </Button>
-                    <Button Variant="@(_periodPreset == ReportPeriodPreset.Monthly ? ButtonVariant.Primary : ButtonVariant.Outline)"
-                            Size="ComponentSize.Sm"
-                            OnClick="() => ApplyPeriodPresetAsync(ReportPeriodPreset.Monthly)">
-                        شهري (الشهر الحالي)
-                    </Button>
-                    <Button Variant="@(_periodPreset == ReportPeriodPreset.Custom ? ButtonVariant.Primary : ButtonVariant.Outline)"
-                            Size="ComponentSize.Sm"
-                            OnClick="() => _periodPreset = ReportPeriodPreset.Custom">
-                        فترة مخصصة
-                    </Button>
-                </div>
-
-                <div class="row g-3 align-items-end">
-                    <div class="col-6 col-md-4">
-                        <Input Id="period-from-date" Label="من تاريخ" Type="date" @bind-Value="_periodFromText" />
-                    </div>
-                    <div class="col-6 col-md-4">
-                        <Input Id="period-to-date" Label="إلى تاريخ" Type="date" @bind-Value="_periodToText" />
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <Button Variant="ButtonVariant.Primary" Block="true" Disabled="@_isLoading" OnClick="LoadPeriodReportAsync">
-                            عرض تقرير الفترة
-                        </Button>
-                    </div>
-                </div>
+        <div class="d-flex flex-column gap-3">
+            <div class="d-flex flex-wrap gap-2">
+                <Button Variant="@(_periodPreset == ReportPeriodPreset.Daily ? ButtonVariant.Primary : ButtonVariant.Outline)"
+                        Size="ComponentSize.Sm"
+                        OnClick="() => ApplyPeriodPresetAsync(ReportPeriodPreset.Daily)">
+                    اليوم
+                </Button>
+                <Button Variant="@(_periodPreset == ReportPeriodPreset.Weekly ? ButtonVariant.Primary : ButtonVariant.Outline)"
+                        Size="ComponentSize.Sm"
+                        OnClick="() => ApplyPeriodPresetAsync(ReportPeriodPreset.Weekly)">
+                    آخر 7 أيام
+                </Button>
+                <Button Variant="@(_periodPreset == ReportPeriodPreset.Monthly ? ButtonVariant.Primary : ButtonVariant.Outline)"
+                        Size="ComponentSize.Sm"
+                        OnClick="() => ApplyPeriodPresetAsync(ReportPeriodPreset.Monthly)">
+                    الشهر الحالي
+                </Button>
+                <Button Variant="@(_periodPreset == ReportPeriodPreset.Custom ? ButtonVariant.Primary : ButtonVariant.Outline)"
+                        Size="ComponentSize.Sm"
+                        OnClick="() => _periodPreset = ReportPeriodPreset.Custom">
+                    فترة مخصصة
+                </Button>
             </div>
-        </Card>
+
+            <div class="d-flex flex-wrap align-items-end gap-2">
+                <div style="min-width: 155px;">
+                    <Input Id="period-from-date" Label="من تاريخ" Type="date" @bind-Value="_periodFromText" />
+                </div>
+                <div style="min-width: 155px;">
+                    <Input Id="period-to-date" Label="إلى تاريخ" Type="date" @bind-Value="_periodToText" />
+                </div>
+                <Button Variant="ButtonVariant.Primary" Disabled="@_isLoading" OnClick="LoadPeriodReportAsync">
+                    عرض الفترة
+                </Button>
+            </div>
+        </div>
 
         @if (_isLoading)
         {
-            <Card Title="جارٍ تحميل تقرير الفترة...">
+            <div class="mf-panel p-4">
                 <Skeleton Variant="SkeletonVariant.Rect" />
-            </Card>
+            </div>
         }
         else if (_periodReport is { } period)
         {
             var periodMeta = ReportsAndAuditFormatting.DescribeCompletenessStatus(period.FinancialCompletenessStatus);
 
-            <Card Title="@($"الملخص المالي للفترة ({period.FromDate:yyyy-MM-dd} — {period.ToDate:yyyy-MM-dd})")">
-                <HeaderActions>
+            <div class="mf-panel p-3 p-md-4 d-flex flex-column gap-3">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <span class="mf-h4 mf-tabular" dir="ltr">@($"{period.FromDate:yyyy-MM-dd} — {period.ToDate:yyyy-MM-dd}")</span>
                     <Badge Variant="@periodMeta.Badge">@periodMeta.LabelAr</Badge>
-                </HeaderActions>
-                <ChildContent>
-                    <div class="d-flex flex-column gap-3">
-                        @if (period.SessionsWithUnknownDeliveryFeeCount > 0)
-                        {
-                            <Alert Variant="AlertVariant.Warning"
-                                   Title="إجماليات التوصيل غير مكتملة بالكامل"
-                                   Description="@($"توجد {period.SessionsWithUnknownDeliveryFeeCount} جلسة لم تُسجّل رسوم التوصيل لها بعد؛ لذا تظل تكلفة الشركة النهائية والإجمالي الكلي «غير محدد بعد» حتى إتمام تلك الجلسات.")" />
-                        }
+                </div>
 
-                        <div class="row g-3">
-                            <div class="col-6 col-md-3">
-                                <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
-                                    <div class="mf-body-sm">إجمالي الوجبات</div>
-                                    <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(period.TotalMealCost, period.CurrencyCode)</strong>
-                                </div>
-                            </div>
-                            <div class="col-6 col-md-3">
-                                <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
-                                    <div class="mf-body-sm">حصة الشركة للطعام</div>
-                                    <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(period.TotalCompanyFoodShare, period.CurrencyCode)</strong>
-                                </div>
-                            </div>
-                            <div class="col-6 col-md-3">
-                                <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
-                                    <div class="mf-body-sm">إجمالي زيادة الموظفين</div>
-                                    <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(period.TotalEmployeeExcess, period.CurrencyCode)</strong>
-                                </div>
-                            </div>
-                            <div class="col-6 col-md-3">
-                                <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
-                                    <div class="mf-body-sm">رسوم التوصيل المعروفة</div>
-                                    <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(period.KnownDeliveryFees, period.CurrencyCode)</strong>
-                                </div>
-                            </div>
+                @if (period.SessionsWithUnknownDeliveryFeeCount > 0)
+                {
+                    <p class="mf-settlement-notice mb-0">
+                        توجد @period.SessionsWithUnknownDeliveryFeeCount جلسة لم تُسجّل رسوم توصيلها بعد، لذا يظل الإجمالي الكلي غير مكتمل حتى إتمامها.
+                    </p>
+                }
 
-                            <div class="col-6 col-md-3">
-                                <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
-                                    <div class="mf-body-sm">المحصّل من الموظفين</div>
-                                    <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(period.TotalCollectedExcess, period.CurrencyCode)</strong>
-                                </div>
-                            </div>
-                            <div class="col-6 col-md-3">
-                                <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
-                                    <div class="mf-body-sm">المتبقي غير المحصّل</div>
-                                    <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(period.TotalOutstandingExcess, period.CurrencyCode)</strong>
-                                    <div class="mf-body-sm">موظفون متأخرون: @period.EmployeesWithOutstandingExcessCount</div>
-                                </div>
-                            </div>
-                            <div class="col-6 col-md-3">
-                                <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
-                                    <div class="mf-body-sm">تكلفة الشركة النهائية</div>
-                                    <strong class="mf-h4" dir="ltr">@ReportsAndAuditFormatting.FormatNullableMoney(period.CompanyTotalCost, period.CurrencyCode)</strong>
-                                </div>
-                            </div>
-                            <div class="col-6 col-md-3">
-                                <div class="p-3 rounded-3 h-100" style="background-color: var(--mf-bg-surface-subtle);">
-                                    <div class="mf-body-sm">الإجمالي الكلي</div>
-                                    <strong class="mf-h4" dir="ltr">@ReportsAndAuditFormatting.FormatNullableMoney(period.GrandTotal, period.CurrencyCode)</strong>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="d-flex flex-wrap gap-3 mf-body-sm">
-                            <span>الجلسات المسجلة: <strong>@period.SessionsCount</strong></span>
-                            <span>جلسات بلا طلبات مكتملة: <strong>@period.ZeroOrderCompletedSessionsCount</strong></span>
-                            <span>أيام بدون جلسة: <strong>@period.MissingSessionsCount</strong></span>
-                            <span>الطلبات المؤكدة: <strong>@period.ConfirmedOrdersCount</strong></span>
-                            <span>موافقات ذاتية: <strong>@period.SelfApprovedOrdersCount</strong></span>
-                        </div>
+                <div class="mf-dash__metrics">
+                    <div class="mf-dash__metric">
+                        <span class="mf-dash__metric-label">إجمالي الوجبات</span>
+                        <strong class="mf-dash__metric-value mf-tabular" dir="ltr">@EmployeeStatusFormatting.FormatMoney(period.TotalMealCost, period.CurrencyCode)</strong>
                     </div>
-                </ChildContent>
-            </Card>
+                    <div class="mf-dash__metric">
+                        <span class="mf-dash__metric-label">حصة الشركة للطعام</span>
+                        <strong class="mf-dash__metric-value mf-tabular" dir="ltr">@EmployeeStatusFormatting.FormatMoney(period.TotalCompanyFoodShare, period.CurrencyCode)</strong>
+                    </div>
+                    <div class="mf-dash__metric">
+                        <span class="mf-dash__metric-label">إجمالي الزيادات</span>
+                        <strong class="mf-dash__metric-value mf-tabular" dir="ltr">@EmployeeStatusFormatting.FormatMoney(period.TotalEmployeeExcess, period.CurrencyCode)</strong>
+                    </div>
+                    <div class="mf-dash__metric">
+                        <span class="mf-dash__metric-label">التوصيل المعروف</span>
+                        <strong class="mf-dash__metric-value mf-tabular" dir="ltr">@EmployeeStatusFormatting.FormatMoney(period.KnownDeliveryFees, period.CurrencyCode)</strong>
+                    </div>
+                    <div class="mf-dash__metric">
+                        <span class="mf-dash__metric-label">المحصّل</span>
+                        <strong class="mf-dash__metric-value mf-tabular" dir="ltr">@EmployeeStatusFormatting.FormatMoney(period.TotalCollectedExcess, period.CurrencyCode)</strong>
+                    </div>
+                    <div class="mf-dash__metric">
+                        <span class="mf-dash__metric-label">المتبقي</span>
+                        <strong class="mf-dash__metric-value mf-tabular" dir="ltr">@EmployeeStatusFormatting.FormatMoney(period.TotalOutstandingExcess, period.CurrencyCode)</strong>
+                        <span class="mf-body-sm">(@period.EmployeesWithOutstandingExcessCount موظف)</span>
+                    </div>
+                    <div class="mf-dash__metric">
+                        <span class="mf-dash__metric-label">تكلفة الشركة النهائية</span>
+                        <strong class="mf-dash__metric-value mf-tabular" dir="ltr">@ReportsAndAuditFormatting.FormatNullableMoney(period.CompanyTotalCost, period.CurrencyCode)</strong>
+                    </div>
+                    <div class="mf-dash__metric">
+                        <span class="mf-dash__metric-label">الإجمالي الكلي</span>
+                        <strong class="mf-dash__metric-value mf-tabular" dir="ltr">@ReportsAndAuditFormatting.FormatNullableMoney(period.GrandTotal, period.CurrencyCode)</strong>
+                    </div>
+                </div>
 
-            <Card FlushBody="true"
-                  Title="التفصيل اليومي ضمن الفترة"
-                  Description="@($"عدد الأيام المعروضة: {period.DailyBreakdown.Count}")">
+                <div class="d-flex flex-wrap gap-3 mf-body-sm">
+                    <span>الجلسات: <strong class="mf-tabular">@period.SessionsCount</strong></span>
+                    <span>بلا طلبات مكتملة: <strong class="mf-tabular">@period.ZeroOrderCompletedSessionsCount</strong></span>
+                    <span>أيام بدون جلسة: <strong class="mf-tabular">@period.MissingSessionsCount</strong></span>
+                    <span>الطلبات المؤكدة: <strong class="mf-tabular">@period.ConfirmedOrdersCount</strong></span>
+                    <span>موافقات ذاتية: <strong class="mf-tabular">@period.SelfApprovedOrdersCount</strong></span>
+                </div>
+            </div>
+
+            <Card FlushBody="true">
                 <ChildContent>
                     <div class="p-3 p-md-4">
                         <DataTable TItem="PeriodDailyBreakdownDto"
@@ -379,18 +328,18 @@
                                    EmptyDescription="جرّب اختيار نطاق تاريخي آخر.">
                             <HeaderTemplate>
                                 <th>التاريخ</th>
-                                <th>حالة الجلسة والاكتمال</th>
-                                <th>الطلبات المؤكدة</th>
+                                <th>الحالة</th>
+                                <th>الطلبات</th>
                                 <th>الوجبات / الشركة</th>
-                                <th>الزيادة (محصّل / متبقٍ)</th>
+                                <th>الزيادة</th>
                                 <th>التوصيل</th>
-                                <th class="text-end">الإجمالي الكلي</th>
+                                <th class="text-end">الإجمالي</th>
                             </HeaderTemplate>
                             <RowTemplate Context="day">
                                 @{
                                     var dayComp = ReportsAndAuditFormatting.DescribeCompletenessStatus(day.FinancialCompletenessStatus);
                                 }
-                                <td dir="ltr"><strong>@day.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</strong></td>
+                                <td class="mf-tabular" dir="ltr"><strong>@day.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</strong></td>
                                 <td>
                                     <div class="d-flex flex-wrap gap-1">
                                         @if (!day.SessionExists)
@@ -405,21 +354,21 @@
                                         <Badge Variant="@dayComp.Badge">@dayComp.LabelAr</Badge>
                                     </div>
                                 </td>
-                                <td>@day.ConfirmedOrdersCount</td>
+                                <td class="mf-tabular">@day.ConfirmedOrdersCount</td>
                                 <td>
-                                    <div class="d-flex flex-column mf-body-sm" dir="ltr">
+                                    <div class="d-flex flex-column mf-body-sm mf-tabular" dir="ltr">
                                         <span>وجبات: @EmployeeStatusFormatting.FormatMoney(day.TotalMealCost, period.CurrencyCode)</span>
                                         <span>شركة: @EmployeeStatusFormatting.FormatMoney(day.TotalCompanyFoodShare, period.CurrencyCode)</span>
                                     </div>
                                 </td>
                                 <td>
-                                    <div class="d-flex flex-column mf-body-sm" dir="ltr">
+                                    <div class="d-flex flex-column mf-body-sm mf-tabular" dir="ltr">
                                         <span>إجمالي: @EmployeeStatusFormatting.FormatMoney(day.TotalEmployeeExcess, period.CurrencyCode)</span>
                                         <span>محصّل: @EmployeeStatusFormatting.FormatMoney(day.TotalCollectedExcess, period.CurrencyCode) · متبقٍ: @EmployeeStatusFormatting.FormatMoney(day.TotalOutstandingExcess, period.CurrencyCode)</span>
                                     </div>
                                 </td>
-                                <td dir="ltr">@ReportsAndAuditFormatting.FormatNullableMoney(day.DeliveryFee, period.CurrencyCode)</td>
-                                <td class="text-end" dir="ltr">
+                                <td class="mf-tabular" dir="ltr">@ReportsAndAuditFormatting.FormatNullableMoney(day.DeliveryFee, period.CurrencyCode)</td>
+                                <td class="text-end mf-tabular" dir="ltr">
                                     <strong>@ReportsAndAuditFormatting.FormatNullableMoney(day.GrandTotal, period.CurrencyCode)</strong>
                                 </td>
                             </RowTemplate>
@@ -431,34 +380,30 @@
     }
     else
     {
-        <Card Title="تصفية تقرير مشاركة الموظفين">
-            <div class="row g-3 align-items-end">
-                <div class="col-6 col-md-3">
+        <div class="mf-sessions__toolbar">
+            <div class="d-flex flex-wrap align-items-end gap-2">
+                <div style="min-width: 145px;">
                     <Input Id="part-from-date" Label="من تاريخ" Type="date" @bind-Value="_partFromText" />
                 </div>
-                <div class="col-6 col-md-3">
+                <div style="min-width: 145px;">
                     <Input Id="part-to-date" Label="إلى تاريخ" Type="date" @bind-Value="_partToText" />
                 </div>
-                <div class="col-12 col-md-3">
-                    <SearchField Label="بحث بالاسم (ضمن الصفحة)"
-                                 Placeholder="ابحث باسم الموظف..."
+                <div style="min-width: 200px;">
+                    <SearchField Placeholder="ابحث باسم الموظف..."
+                                 AriaLabel="بحث في المشاركة"
                                  @bind-Value="_partNameFilter" />
                 </div>
-                <div class="col-12 col-md-3 d-flex flex-column gap-2">
-                    <Checkbox Id="part-outstanding-only"
-                              Label="أصحاب الزيادات المتبقية فقط"
-                              Value="@_partOutstandingOnly"
-                              ValueChanged="OnParticipationOutstandingChangedAsync" />
-                    <Button Variant="ButtonVariant.Primary" Block="true" Disabled="@_isLoading" OnClick="LoadParticipationFromStartAsync">
-                        عرض
-                    </Button>
-                </div>
+                <Checkbox Id="part-outstanding-only"
+                          Label="زيادات متبقية فقط"
+                          Value="@_partOutstandingOnly"
+                          ValueChanged="OnParticipationOutstandingChangedAsync" />
+                <Button Variant="ButtonVariant.Primary" Disabled="@_isLoading" OnClick="LoadParticipationFromStartAsync">
+                    عرض
+                </Button>
             </div>
-        </Card>
+        </div>
 
-        <Card FlushBody="true"
-              Title="سجل مشاركة الموظفين والتزاماتهم"
-              Description="@(_participationPaged is null ? "جاري التحميل..." : $"إجمالي الموظفين المطابقين: {_participationPaged.TotalCount}")">
+        <Card FlushBody="true">
             <ChildContent>
                 <div class="p-3 p-md-4">
                     <DataTable TItem="EmployeeParticipationReportItemDto"
@@ -466,28 +411,29 @@
                                IsLoading="@_isLoading"
                                AriaLabel="جدول تقرير مشاركة الموظفين"
                                EmptyTitle="لا توجد بيانات مشاركة"
-                               EmptyDescription="لا توجد سجلات مشاركة مطابقة للنطاق أو عوامل التصفية المختارة.">
+                               EmptyDescription="لا توجد سجلات مشاركة مطابقة للنطاق المختار.">
                         <HeaderTemplate>
                             <th>الموظف</th>
                             <th>الجلسات</th>
-                            <th>الطلبات (مؤكد / مرفوض / ملغي)</th>
-                            <th>إجمالي الوجبات</th>
+                            <th>الطلبات</th>
+                            <th>الوجبات</th>
                             <th>حصة الشركة</th>
                             <th>الزيادة / المحصّل</th>
-                            <th class="text-end">المتبقي غير المحصّل</th>
+                            <th class="text-end">المتبقي</th>
                         </HeaderTemplate>
                         <RowTemplate Context="emp">
                             <td>
                                 <div class="d-flex flex-wrap align-items-center gap-1">
                                     <span class="fw-semibold">@emp.FullName</span>
-                                    <Badge Variant="@(emp.IsActive ? BadgeVariant.Open : BadgeVariant.Neutral)">
-                                        @(emp.IsActive ? "نشط" : "معطّل")
-                                    </Badge>
+                                    @if (!emp.IsActive)
+                                    {
+                                        <Badge Variant="BadgeVariant.Neutral">معطّل</Badge>
+                                    }
                                 </div>
                             </td>
-                            <td>@emp.ParticipatedSessionsCount</td>
+                            <td class="mf-tabular">@emp.ParticipatedSessionsCount</td>
                             <td>
-                                <div class="d-flex flex-wrap gap-1 mf-body-sm">
+                                <div class="d-flex flex-wrap gap-1 mf-body-sm mf-tabular">
                                     <span>مؤكد: <strong>@emp.ConfirmedOrdersCount</strong></span>
                                     <span>· مرفوض: @emp.RejectedOrdersCount</span>
                                     <span>· ملغي: @emp.CancelledOrdersCount</span>
@@ -497,15 +443,15 @@
                                     }
                                 </div>
                             </td>
-                            <td dir="ltr">@EmployeeStatusFormatting.FormatMoney(emp.TotalMealCost)</td>
-                            <td dir="ltr">@EmployeeStatusFormatting.FormatMoney(emp.TotalCompanyFoodShare)</td>
+                            <td class="mf-tabular" dir="ltr">@EmployeeStatusFormatting.FormatMoney(emp.TotalMealCost)</td>
+                            <td class="mf-tabular" dir="ltr">@EmployeeStatusFormatting.FormatMoney(emp.TotalCompanyFoodShare)</td>
                             <td>
-                                <div class="d-flex flex-column mf-body-sm" dir="ltr">
+                                <div class="d-flex flex-column mf-body-sm mf-tabular" dir="ltr">
                                     <span>زيادة: @EmployeeStatusFormatting.FormatMoney(emp.TotalEmployeeExcess)</span>
                                     <span>محصّل: @EmployeeStatusFormatting.FormatMoney(emp.TotalCollectedExcess)</span>
                                 </div>
                             </td>
-                            <td class="text-end" dir="ltr">
+                            <td class="text-end mf-tabular" dir="ltr">
                                 <Badge Variant="@(emp.TotalOutstandingExcess > 0m ? BadgeVariant.Preparing : BadgeVariant.Open)">
                                     @EmployeeStatusFormatting.FormatMoney(emp.TotalOutstandingExcess)
                                 </Badge>
@@ -551,7 +497,16 @@
 
     private bool _isLoading = true;
     private ApiError? _error;
-    private string? _validationError;
+
+    private ISnackbarService? Snackbar =>
+        ServiceProvider.GetService(typeof(ISnackbarService)) as ISnackbarService;
+
+    private bool HasActiveTabData => _activeTab switch
+    {
+        ReportsTab.Daily => _dailyReport is not null,
+        ReportsTab.Period => _periodReport is not null,
+        _ => _participationPaged is not null
+    };
 
     private IReadOnlyList<EmployeeParticipationReportItemDto>? FilteredParticipationItems
     {
@@ -584,7 +539,6 @@
     {
         _activeTab = tab;
         _error = null;
-        _validationError = null;
         return RefreshActiveTabAsync();
     }
 
@@ -598,11 +552,10 @@
     private async Task LoadDailyReportAsync()
     {
         _error = null;
-        _validationError = null;
 
         if (!DateOnly.TryParseExact(_dailyDateText, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
         {
-            _validationError = "يرجى اختيار تاريخ صحيح للتقرير اليومي.";
+            Snackbar?.Show(SnackbarSeverity.Warning, "يرجى اختيار تاريخ صحيح للتقرير اليومي.", "تحقق من التاريخ");
             _isLoading = false;
             return;
         }
@@ -614,6 +567,8 @@
             if (res.IsFailure || res.Value is null)
             {
                 _error = res.Error;
+                if (_dailyReport is not null && res.Error is not null)
+                    Snackbar?.Show(SnackbarSeverity.Error, res.Error.UserMessageAr, "تعذّر تحديث التقرير");
                 return;
             }
 
@@ -638,14 +593,13 @@
     private async Task LoadPeriodReportAsync()
     {
         _error = null;
-        _validationError = null;
 
         var from = ParseDate(_periodFromText);
         var to = ParseDate(_periodToText);
         var rangeError = ReportsAndAuditFormatting.ValidateDateRange(from, to);
         if (rangeError is not null)
         {
-            _validationError = rangeError;
+            Snackbar?.Show(SnackbarSeverity.Warning, rangeError, "تحقق من نطاق التاريخ");
             _isLoading = false;
             return;
         }
@@ -657,6 +611,8 @@
             if (res.IsFailure || res.Value is null)
             {
                 _error = res.Error;
+                if (_periodReport is not null && res.Error is not null)
+                    Snackbar?.Show(SnackbarSeverity.Error, res.Error.UserMessageAr, "تعذّر تحديث التقرير");
                 return;
             }
 
@@ -690,14 +646,13 @@
     private async Task LoadParticipationAsync()
     {
         _error = null;
-        _validationError = null;
 
         var from = ParseDate(_partFromText);
         var to = ParseDate(_partToText);
         var rangeError = ReportsAndAuditFormatting.ValidateDateRange(from, to);
         if (rangeError is not null)
         {
-            _validationError = rangeError;
+            Snackbar?.Show(SnackbarSeverity.Warning, rangeError, "تحقق من نطاق التاريخ");
             _isLoading = false;
             return;
         }
@@ -715,6 +670,8 @@
             if (res.IsFailure || res.Value is null)
             {
                 _error = res.Error;
+                if (_participationPaged is not null && res.Error is not null)
+                    Snackbar?.Show(SnackbarSeverity.Error, res.Error.UserMessageAr, "تعذّر تحديث التقرير");
                 return;
             }
 

@@ -1,25 +1,22 @@
 @page "/auth/access-denied"
+@layout AuthLayout
 @using MosnadFood.Web.Components.Auth
 @using MosnadFood.Web.Services.Auth
 @inject NavigationManager Navigation
 
-<PageTitle>الوصول غير مسموح — مسند فود</PageTitle>
+<PageTitle>غير مصرح بالوصول — مسند فود</PageTitle>
 
-<div class="d-flex justify-content-center py-4 py-md-5">
-    <div class="w-100" style="max-width: 520px;">
-        <Card Title="الوصول غير مسموح" Description="صلاحية الحساب الحالي لا تغطي هذه الصفحة">
-            <div class="d-flex flex-column gap-3">
-                <Alert Variant="AlertVariant.Danger"
-                       Title="غير مصرح بالوصول"
-                       Description="ليست لديك صلاحية الوصول إلى هذه البوابة أو الإجراء المطلوب." />
+<div class="mf-login-panel text-center">
+    <div class="mf-login-panel__header">
+        <img src="/image/logo.png" alt="مسند فود" class="mf-login-panel__logo" />
+        <h1 class="mf-login-panel__title">غير مصرح بالوصول</h1>
+        <p class="mf-login-panel__subtitle">ليست لديك صلاحية الوصول إلى هذه الصفحة.</p>
+    </div>
 
-                <div class="d-flex flex-wrap gap-2">
-                    <Button Variant="ButtonVariant.Primary" OnClick="@(() => Navigation.NavigateTo("/"))">
-                        العودة للرئيسية
-                    </Button>
-                    <LogoutButton Variant="ButtonVariant.Outline" />
-                </div>
-            </div>
-        </Card>
+    <div class="d-flex flex-column gap-2">
+        <Button Variant="ButtonVariant.Primary" Block="true" OnClick="@(() => Navigation.NavigateTo("/"))">
+            العودة للرئيسية
+        </Button>
+        <LogoutButton Variant="ButtonVariant.Outline" Block="true" />
     </div>
 </div>

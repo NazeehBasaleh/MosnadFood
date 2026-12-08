@@ -27,5 +27,17 @@ public enum IconsaxIconName
     Menu = 22,
     Refresh = 23,
     ArrowDown2 = 24,
-    Clock = 25
+    Clock = 25,
+    SearchNormal1 = 26,
+    Filter = 27,
+    DocumentDownload = 28,
+    ArrowLeft2 = 29,
+    Add = 30,
+    Minus = 31,
+    Trash = 32,
+    ShoppingCart = 33,
+    Box1 = 34,
+    Edit2 = 35,
+    ArrowRight2 = 36,
+    Key = 37
 }

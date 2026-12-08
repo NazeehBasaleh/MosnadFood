@@ -7,38 +7,35 @@
 @using MosnadFood.Web.Services.Auth
 @using MosnadFood.Web.Services.Employee
 @using MosnadFood.Web.Services.Errors
+@using MosnadFood.Web.Services.Notifications
 @inject IAuthSessionAccessor SessionAccessor
 @inject IAuthWorkflowService AuthWorkflowService
 @inject IEmployeeOrderingApiClient OrderingApiClient
 @inject IJSRuntime JsRuntime
 @inject NavigationManager Navigation
+@inject IServiceProvider ServiceProvider
 
 <PageTitle>حسابي — مسند فود</PageTitle>
 
-<div class="d-flex flex-column gap-4">
-    <div>
-        <h1 class="mf-h2 mb-1">حسابي وإعدادات الأمان</h1>
-        <p class="mf-body-sm mb-0">بيانات الحساب المؤسسي، حالة الأهلية للغداء اليومي، وإدارة كلمة المرور.</p>
+<div class="mf-dash">
+    <div class="mf-dash__header">
+        <h1 class="mf-dash__title">حسابي</h1>
     </div>
-
-    @if (_error is not null)
-    {
-        <Alert Variant="AlertVariant.Danger"
-               Title="تعذّر تحميل حالة الجلسة"
-               Description="@_error.UserMessageAr" />
-    }
 
     @if (_isLoading)
     {
-        <Card Title="جارٍ تحميل بيانات الحساب...">
+        <section class="mf-dash__panel" aria-label="جارٍ تحميل بيانات الحساب">
             <Skeleton Variant="SkeletonVariant.Rect" />
-        </Card>
+        </section>
     }
     else if (CurrentUser is { } user)
     {
-        <Card Title="@user.FullName"
-              Description="@($"اسم المستخدم: @{user.UserName}")">
-            <HeaderActions>
+        <section class="mf-dash__panel" aria-label="بيانات الحساب">
+            <div class="mf-dash__section-head flex-wrap">
+                <div>
+                    <h2 class="mf-dash__section-title">@user.FullName</h2>
+                    <span class="mf-body-sm" dir="ltr">@@@user.UserName</span>
+                </div>
                 <div class="d-flex flex-wrap gap-1">
                     <Badge Variant="@(user.IsActive ? BadgeVariant.Open : BadgeVariant.Closed)">
                         @(user.IsActive ? "حساب نشط" : "حساب موقوف")
@@ -52,116 +49,105 @@
                         <Badge Variant="BadgeVariant.Neutral">موظف</Badge>
                     }
                 </div>
-            </HeaderActions>
-            <ChildContent>
-                <div class="row g-3">
-                    <div class="col-12 col-sm-6">
-                        <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
-                            <div class="mf-body-sm">رقم الهاتف</div>
-                            <strong dir="ltr">@(string.IsNullOrWhiteSpace(user.PhoneNumber) ? "—" : user.PhoneNumber)</strong>
-                        </div>
-                    </div>
+            </div>
 
-                    <div class="col-12 col-sm-6">
-                        <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
-                            <div class="mf-body-sm">البريد الإلكتروني</div>
-                            <strong dir="ltr">@(string.IsNullOrWhiteSpace(user.Email) ? "—" : user.Email)</strong>
-                        </div>
-                    </div>
-
-                    <div class="col-12 col-sm-6">
-                        <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
-                            <div class="mf-body-sm">الجنس</div>
-                            <strong>@(user.Gender == Gender.Female ? "أنثى" : "ذكر")</strong>
-                        </div>
-                    </div>
-
-                    <div class="col-12 col-sm-6">
-                        <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
-                            <div class="mf-body-sm">الأهلية للطلب اليوم</div>
-                            @if (_session is null)
-                            {
-                                <strong>غير متاح حالياً</strong>
-                            }
-                            else
-                            {
-                                <Badge Variant="@(_session.IsCurrentUserEligible ? BadgeVariant.Open : BadgeVariant.Preparing)">
-                                    @(_session.IsCurrentUserEligible ? "مؤهل للغداء اليومي" : "غير مؤهل حالياً")
-                                </Badge>
-                            }
-                        </div>
-                    </div>
+            <div class="mf-dash__kv-list">
+                <div class="mf-dash__kv-item">
+                    <span class="mf-dash__kv-label">رقم الهاتف</span>
+                    <span class="mf-dash__kv-value" dir="ltr">@(string.IsNullOrWhiteSpace(user.PhoneNumber) ? "—" : user.PhoneNumber)</span>
                 </div>
-            </ChildContent>
-        </Card>
+
+                <div class="mf-dash__kv-item">
+                    <span class="mf-dash__kv-label">البريد الإلكتروني</span>
+                    <span class="mf-dash__kv-value" dir="ltr">@(string.IsNullOrWhiteSpace(user.Email) ? "—" : user.Email)</span>
+                </div>
+
+                <div class="mf-dash__kv-item">
+                    <span class="mf-dash__kv-label">الجنس</span>
+                    <span class="mf-dash__kv-value">@(user.Gender == Gender.Female ? "أنثى" : "ذكر")</span>
+                </div>
+
+                <div class="mf-dash__kv-item">
+                    <span class="mf-dash__kv-label">الأهلية للطلب اليوم</span>
+                    @if (_session is null)
+                    {
+                        <span class="mf-dash__kv-value">غير متاح حاليًا</span>
+                    }
+                    else
+                    {
+                        <span>
+                            <Badge Variant="@(_session.IsCurrentUserEligible ? BadgeVariant.Open : BadgeVariant.Preparing)">
+                                @(_session.IsCurrentUserEligible ? "مؤهل للغداء اليومي" : "غير مؤهل حاليًا")
+                            </Badge>
+                        </span>
+                    }
+                </div>
+            </div>
+        </section>
 
         @if (_session is { } session && session.IsSystemConfigured && session.BasicBudget.HasValue)
         {
             var meta = EmployeeStatusFormatting.DescribeSession(session);
-            <Card Title="تفاصيل جلسة اليوم المطبقة على حسابك"
-                  Description="@(string.IsNullOrWhiteSpace(session.RestaurantName) ? "المطعم غير محدد" : $"المطعم: {session.RestaurantName}")">
-                <HeaderActions>
+            <section class="mf-dash__panel" aria-label="ميزانية اليوم">
+                <div class="mf-dash__section-head">
+                    <h2 class="mf-dash__section-title">
+                        @(string.IsNullOrWhiteSpace(session.RestaurantName) ? "تفاصيل جلسة اليوم" : session.RestaurantName)
+                    </h2>
                     <Badge Variant="@meta.Badge">@meta.LabelAr</Badge>
-                </HeaderActions>
-                <ChildContent>
-                    <div class="d-flex flex-wrap gap-4 mf-body-sm">
-                        <span>الميزانية الأساسية: <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(session.BasicBudget.Value, session.CurrencyCode)</strong></span>
-                        <span>الحد الأقصى للزيادة: <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(session.AllowedBudgetExcess ?? 0m, session.CurrencyCode)</strong></span>
-                        <span>المنطقة الزمنية: <strong dir="ltr">@session.TimeZoneId</strong></span>
+                </div>
+
+                <div class="mf-dash__kv-list">
+                    <div class="mf-dash__kv-item">
+                        <span class="mf-dash__kv-label">الميزانية الأساسية</span>
+                        <span class="mf-dash__kv-value" dir="ltr">@EmployeeStatusFormatting.FormatMoney(session.BasicBudget.Value, session.CurrencyCode)</span>
                     </div>
-                </ChildContent>
-            </Card>
+                    <div class="mf-dash__kv-item">
+                        <span class="mf-dash__kv-label">الزيادة المسموحة</span>
+                        <span class="mf-dash__kv-value" dir="ltr">@EmployeeStatusFormatting.FormatMoney(session.AllowedBudgetExcess ?? 0m, session.CurrencyCode)</span>
+                    </div>
+                </div>
+            </section>
         }
 
-        <Card Title="الأمان والوصول السريع">
+        <section class="mf-dash__panel" aria-label="الأمان والتطبيق">
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <div class="d-flex flex-wrap gap-2">
-                    <Button Variant="ButtonVariant.Primary"
-                            OnClick="@(() => Navigation.NavigateTo(AuthRedirectResolver.ChangePasswordRoute))">
-                        تغيير كلمة المرور
-                    </Button>
-
-                    <AuthorizeView Policy="@PortalPolicies.Administration">
-                        <Button Variant="ButtonVariant.Soft"
-                                OnClick="@(() => Navigation.NavigateTo(AuthRedirectResolver.AdminHomeRoute))">
-                            الانتقال إلى بوابة الإدارة
-                        </Button>
-                    </AuthorizeView>
-                </div>
+                <Button Variant="ButtonVariant.Outline"
+                        OnClick="@(() => Navigation.NavigateTo(AuthRedirectResolver.ChangePasswordRoute))">
+                    <IconsaxIcon Name="IconsaxIconName.Key" />
+                    <span>تغيير كلمة المرور</span>
+                </Button>
 
                 <LogoutButton Variant="ButtonVariant.Outline" />
             </div>
-        </Card>
 
-        <Card Title="تثبيت التطبيق والاتصال"
-              Description="يمكنك تثبيت مسند فود كتطبيق مستقل على الهاتف للوصول السريع.">
-            <div class="d-flex flex-column gap-3">
-                <Alert Variant="AlertVariant.Info"
-                       Title="يتطلب الطلب اتصالاً نشطاً بالإنترنت"
-                       Description="لا يدعم التطبيق تقديم الطلبات أو تعديلها أو اعتمادها دون اتصال مباشر بالخادم حفاظاً على دقة الأسعار والميزانية." />
+            <Separator />
 
+            <div class="mf-settlement-notice">
+                <span>يتطلب الطلب اتصالاً نشطاً بالإنترنت للحفاظ على دقة الأسعار والميزانية.</span>
                 @if (_canInstallPwa)
                 {
-                    <div>
-                        <Button Variant="ButtonVariant.Soft" OnClick="PromptInstallAsync">
-                            تثبيت تطبيق مسند فود على الجهاز
-                        </Button>
-                    </div>
-                }
-                else
-                {
-                    <p class="mf-body-sm mb-0">
-                        للتثبيت على الهاتف: استخدم خيار «إضافة إلى الشاشة الرئيسية» من قائمة المتصفح.
-                    </p>
+                    <Button Variant="ButtonVariant.Soft" Size="ComponentSize.Sm" OnClick="PromptInstallAsync">
+                        تثبيت التطبيق
+                    </Button>
                 }
             </div>
-        </Card>
+
+            @if (!_canInstallPwa)
+            {
+                <span class="mf-body-sm">
+                    للتثبيت على الهاتف: استخدم خيار «إضافة إلى الشاشة الرئيسية» من قائمة المتصفح.
+                </span>
+            }
+        </section>
     }
     else
     {
-        <Alert Variant="AlertVariant.Info"
-               Title="تعذّر تحميل بيانات الحساب"
-               Description="يرجى تحديث الصفحة أو تسجيل الدخول مجدداً لعرض بيانات حسابك." />
+        <section class="mf-dash__retry" role="status">
+            <p class="mf-body mb-0">تعذّر تحميل بيانات الحساب، يرجى تحديث الصفحة.</p>
+            <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="@(() => Navigation.NavigateTo(Navigation.Uri, forceLoad: true))">
+                إعادة التحميل
+            </Button>
+        </section>
     }
 </div>
 
@@ -171,6 +157,7 @@
     private ApiError? _error;
     private bool _canInstallPwa;
 
+    private ISnackbarService? Snackbar => ServiceProvider.GetService(typeof(ISnackbarService)) as ISnackbarService;
     private CurrentUserDto? CurrentUser => SessionAccessor.Current.User;
 
     protected override async Task OnInitializedAsync()
@@ -187,9 +174,10 @@
             {
                 _session = sessionResult.Value;
             }
-            else
+            else if (sessionResult.Error is not null)
             {
                 _error = sessionResult.Error;
+                Snackbar?.ShowError(_error, new SnackbarOptions(DeduplicationKey: $"emp-account-{_error.ErrorCode}"));
             }
         }
         finally
@@ -229,6 +217,7 @@
             if (installed)
             {
                 _canInstallPwa = false;
+                Snackbar?.ShowSuccess("تم بدء تثبيت التطبيق");
             }
         }
         catch (JSException)

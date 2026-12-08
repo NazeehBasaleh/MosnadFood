@@ -7,218 +7,204 @@
 @using MosnadFood.Web.Services.Api
 @using MosnadFood.Web.Services.Auth
 @using MosnadFood.Web.Services.Errors
+@implements IDisposable
 @inject IEmployeesApiClient EmployeesApiClient
 @inject IAuthSessionAccessor SessionAccessor
+@inject IServiceProvider ServiceProvider
 
-<PageTitle>إدارة الموظفين — مسند فود</PageTitle>
+<PageTitle>الموظفون — مسند فود</PageTitle>
 
 <div class="d-flex flex-column gap-4">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
         <div>
-            <h1 class="mf-h2 mb-1">إدارة الموظفين</h1>
-            <p class="mf-body-sm mb-0">إضافة الموظفين وتعديل الصلاحيات وإدارة التفعيل وكلمات المرور المؤقتة.</p>
+            <h1 class="mf-h2 mb-0">الموظفون</h1>
+            @if (_paged is not null)
+            {
+                <p class="mf-body-sm mt-1 mb-0">الإجمالي: @_paged.TotalCount حساب</p>
+            }
         </div>
 
         <Button Variant="ButtonVariant.Primary" OnClick="OpenCreateDialog">
-            إضافة موظف جديد
+            <IconsaxIcon Name="IconsaxIconName.Add" Class="mf-icon-sm" />
+            <span>إضافة موظف</span>
         </Button>
     </div>
 
-    @if (!string.IsNullOrWhiteSpace(_successBanner))
+    @if (_pageError is not null && _paged is null)
     {
-        <Alert Variant="AlertVariant.Success"
-               Dismissible="true"
-               OnDismiss="() => _successBanner = null"
-               Title="تم التحديث"
-               Description="@_successBanner" />
+        <div class="mf-dash__retry" role="alert">
+            <div>
+                <strong>تعذّر تحميل قائمة الموظفين</strong>
+                <p class="mf-body-sm mb-0">@_pageError.UserMessageAr</p>
+            </div>
+            <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="LoadEmployeesAsync">
+                إعادة المحاولة
+            </Button>
+        </div>
     }
-
-    @if (_pageError is not null)
+    else
     {
-        <Alert Variant="AlertVariant.Danger"
-               Title="تعذّر تنفيذ العملية"
-               Description="@_pageError.UserMessageAr">
-            <ActionTemplate>
-                @if (_pageError.IsRetryable)
-                {
-                    <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="LoadEmployeesAsync">
-                        إعادة المحاولة
-                    </Button>
-                }
-            </ActionTemplate>
-        </Alert>
-    }
-
-    <Card Title="البحث والتصفية" Description="تصفية قائمة الموظفين حسب الاسم أو الدور أو الحالة">
-        <div class="row g-3 align-items-end">
-            <div class="col-12 col-lg-4">
-                <SearchField Label="بحث"
-                             Placeholder="الاسم الكامل، اسم المستخدم، الهاتف..."
+        <div class="mf-sessions__toolbar">
+            <div class="mf-sessions__search">
+                <SearchField Placeholder="الاسم، اسم المستخدم، أو الهاتف..."
+                             AriaLabel="بحث في الموظفين"
                              Disabled="@_isLoading"
-                             @bind-Value="_filters.Search"
+                             Value="@_filters.Search"
+                             ValueChanged="OnSearchChangedAsync"
                              OnSearch="ApplyFiltersAsync" />
             </div>
 
-            <div class="col-6 col-md-3 col-lg-2">
-                <Select TValue="string"
-                        Id="filter-role"
-                        Label="الدور"
-                        Disabled="@_isLoading"
-                        Value="@_filters.Role"
-                        ValueChanged="OnRoleFilterChangedAsync">
-                    <option value="">الكل</option>
-                    <option value="@RoleNames.Employee">موظف</option>
-                    <option value="@RoleNames.Admin">مسؤول</option>
-                </Select>
-            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <div style="min-width: 120px;">
+                    <Select TValue="string"
+                            Id="filter-role"
+                            aria-label="الدور"
+                            Disabled="@_isLoading"
+                            Value="@_filters.Role"
+                            ValueChanged="OnRoleFilterChangedAsync">
+                        <option value="">كل الأدوار</option>
+                        <option value="@RoleNames.Employee">موظف</option>
+                        <option value="@RoleNames.Admin">مسؤول</option>
+                    </Select>
+                </div>
 
-            <div class="col-6 col-md-3 col-lg-2">
-                <Select TValue="string"
-                        Id="filter-status"
-                        Label="الحالة"
-                        Disabled="@_isLoading"
-                        Value="@_filters.IsActiveFilter"
-                        ValueChanged="OnActiveFilterChangedAsync">
-                    <option value="">الكل</option>
-                    <option value="true">نشط</option>
-                    <option value="false">معطّل</option>
-                </Select>
-            </div>
+                <div style="min-width: 120px;">
+                    <Select TValue="string"
+                            Id="filter-status"
+                            aria-label="الحالة"
+                            Disabled="@_isLoading"
+                            Value="@_filters.IsActiveFilter"
+                            ValueChanged="OnActiveFilterChangedAsync">
+                        <option value="">كل الحالات</option>
+                        <option value="true">نشط</option>
+                        <option value="false">معطّل</option>
+                    </Select>
+                </div>
 
-            <div class="col-6 col-md-3 col-lg-2">
-                <Select TValue="string"
-                        Id="filter-temp-pass"
-                        Label="كلمة المرور"
-                        Disabled="@_isLoading"
-                        Value="@_filters.MustChangePasswordFilter"
-                        ValueChanged="OnPasswordFilterChangedAsync">
-                    <option value="">الكل</option>
-                    <option value="true">بانتظار التغيير</option>
-                    <option value="false">محدّثة</option>
-                </Select>
-            </div>
+                <div style="min-width: 145px;">
+                    <Select TValue="string"
+                            Id="filter-temp-pass"
+                            aria-label="كلمة المرور"
+                            Disabled="@_isLoading"
+                            Value="@_filters.MustChangePasswordFilter"
+                            ValueChanged="OnPasswordFilterChangedAsync">
+                        <option value="">كلمة المرور</option>
+                        <option value="true">بانتظار التغيير</option>
+                        <option value="false">محدّثة</option>
+                    </Select>
+                </div>
 
-            <div class="col-6 col-md-3 col-lg-2 d-flex gap-2">
-                <Button Variant="ButtonVariant.Primary"
-                        Size="ComponentSize.Md"
-                        Class="flex-grow-1"
-                        Disabled="@_isLoading"
-                        OnClick="ApplyFiltersAsync">
-                    تطبيق
-                </Button>
-                <IconButton Variant="ButtonVariant.Outline"
-                            AriaLabel="إعادة ضبط الفلاتر"
+                @if (HasActiveFilters)
+                {
+                    <Button Variant="ButtonVariant.Ghost"
+                            Size="ComponentSize.Sm"
                             Disabled="@_isLoading"
                             OnClick="ResetFiltersAsync">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                        <path d="M3 3v5h5" />
-                    </svg>
-                </IconButton>
-            </div>
-        </div>
-    </Card>
-
-    <Card FlushBody="true"
-          Title="قائمة الحسابات"
-          Description="@(_paged is null ? "جاري التحميل..." : $"إجمالي السجلات المطابقة: {_paged.TotalCount}")">
-        <ChildContent>
-            <div class="p-3 p-md-4">
-                <DataTable TItem="EmployeeSummaryDto"
-                           Items="@_paged?.Items"
-                           IsLoading="@_isLoading"
-                           AriaLabel="جدول الموظفين والمسؤولين"
-                           EmptyTitle="لا يوجد موظفون مطابقون"
-                           EmptyDescription="جرّب تغيير معايير البحث أو إضافة موظف جديد للنظام.">
-                    <HeaderTemplate>
-                        <th>الموظف</th>
-                        <th>التواصل</th>
-                        <th>الدور</th>
-                        <th>الحالة</th>
-                        <th>كلمة المرور</th>
-                        <th class="text-end">الإجراءات</th>
-                    </HeaderTemplate>
-                    <RowTemplate Context="emp">
-                        @{
-                            var isCurrentUser = CurrentUserId.HasValue && CurrentUserId.Value == emp.Id;
-                        }
-                        <td>
-                            <div class="d-flex flex-column">
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="fw-semibold">@emp.FullName</span>
-                                    @if (isCurrentUser)
-                                    {
-                                        <Badge Variant="BadgeVariant.Delivering">أنت</Badge>
-                                    }
-                                </div>
-                                <span class="mf-body-sm" dir="ltr">@emp.UserName</span>
-                            </div>
-                        </td>
-                        <td>
-                            <div class="d-flex flex-column">
-                                <span dir="ltr">@emp.PhoneNumber</span>
-                                @if (!string.IsNullOrWhiteSpace(emp.Email))
-                                {
-                                    <span class="mf-body-sm" dir="ltr">@emp.Email</span>
-                                }
-                            </div>
-                        </td>
-                        <td>
-                            <Badge Variant="@(string.Equals(emp.Role, RoleNames.Admin, StringComparison.OrdinalIgnoreCase) ? BadgeVariant.Primary : BadgeVariant.Neutral)">
-                                @(string.Equals(emp.Role, RoleNames.Admin, StringComparison.OrdinalIgnoreCase) ? "مسؤول" : "موظف")
-                            </Badge>
-                        </td>
-                        <td>
-                            <Badge Variant="@(emp.IsActive ? BadgeVariant.Open : BadgeVariant.Closed)">
-                                @(emp.IsActive ? "نشط" : "معطّل")
-                            </Badge>
-                        </td>
-                        <td>
-                            <Badge Variant="@(emp.MustChangePassword ? BadgeVariant.Preparing : BadgeVariant.Neutral)">
-                                @(emp.MustChangePassword ? "مؤقتة" : "دائمة")
-                            </Badge>
-                        </td>
-                        <td>
-                            <div class="d-flex flex-wrap justify-content-end gap-1">
-                                <Button Variant="ButtonVariant.Outline"
-                                        Size="ComponentSize.Sm"
-                                        Disabled="@_actionLoading"
-                                        OnClick="@(() => OpenEditDialogAsync(emp.Id))">
-                                    تعديل
-                                </Button>
-
-                                <Button Variant="ButtonVariant.Ghost"
-                                        Size="ComponentSize.Sm"
-                                        Disabled="@(_actionLoading || isCurrentUser)"
-                                        title="@(isCurrentUser ? "استخدم صفحة تغيير كلمة المرور لحسابك الشخصي" : "تعيين كلمة مرور مؤقتة")"
-                                        OnClick="@(() => OpenResetPasswordDialog(emp))">
-                                    كلمة مرور
-                                </Button>
-
-                                <Button Variant="@(emp.IsActive ? ButtonVariant.Danger : ButtonVariant.Soft)"
-                                        Size="ComponentSize.Sm"
-                                        Disabled="@(_actionLoading || isCurrentUser)"
-                                        title="@(isCurrentUser ? "لا يمكنك تعطيل حسابك الشخصي" : (emp.IsActive ? "إيقاف الحساب" : "تفعيل الحساب"))"
-                                        OnClick="@(() => PromptStatusChange(emp))">
-                                    @(emp.IsActive ? "إيقاف" : "تفعيل")
-                                </Button>
-                            </div>
-                        </td>
-                    </RowTemplate>
-                </DataTable>
-
-                @if (_paged is not null)
-                {
-                    <Pagination Page="@_paged.Page"
-                                PageSize="@_paged.PageSize"
-                                TotalCount="@_paged.TotalCount"
-                                TotalPages="@_paged.TotalPages"
-                                Disabled="@_isLoading"
-                                OnPageChanged="ChangePageAsync" />
+                        مسح الفلاتر
+                    </Button>
                 }
             </div>
-        </ChildContent>
-    </Card>
+        </div>
+
+        <Card FlushBody="true">
+            <ChildContent>
+                <div class="p-3 p-md-4">
+                    <DataTable TItem="EmployeeSummaryDto"
+                               Items="@_paged?.Items"
+                               IsLoading="@_isLoading"
+                               AriaLabel="جدول الموظفين والمسؤولين"
+                               EmptyTitle="لا يوجد موظفون مطابقون"
+                               EmptyDescription="جرّب تغيير معايير البحث أو إضافة موظف جديد للنظام.">
+                        <HeaderTemplate>
+                            <th>الموظف</th>
+                            <th>التواصل</th>
+                            <th>الدور</th>
+                            <th>الحالة</th>
+                            <th>كلمة المرور</th>
+                            <th class="text-end">الإجراءات</th>
+                        </HeaderTemplate>
+                        <RowTemplate Context="emp">
+                            @{
+                                var isCurrentUser = CurrentUserId.HasValue && CurrentUserId.Value == emp.Id;
+                            }
+                            <td>
+                                <div class="d-flex flex-column">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="fw-semibold">@emp.FullName</span>
+                                        @if (isCurrentUser)
+                                        {
+                                            <Badge Variant="BadgeVariant.Delivering">أنت</Badge>
+                                        }
+                                    </div>
+                                    <span class="mf-body-sm" dir="ltr">@emp.UserName</span>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="d-flex flex-column">
+                                    <span class="mf-tabular" dir="ltr">@emp.PhoneNumber</span>
+                                    @if (!string.IsNullOrWhiteSpace(emp.Email))
+                                    {
+                                        <span class="mf-body-sm" dir="ltr">@emp.Email</span>
+                                    }
+                                </div>
+                            </td>
+                            <td>
+                                <Badge Variant="@(string.Equals(emp.Role, RoleNames.Admin, StringComparison.OrdinalIgnoreCase) ? BadgeVariant.Primary : BadgeVariant.Neutral)">
+                                    @(string.Equals(emp.Role, RoleNames.Admin, StringComparison.OrdinalIgnoreCase) ? "مسؤول" : "موظف")
+                                </Badge>
+                            </td>
+                            <td>
+                                <Badge Variant="@(emp.IsActive ? BadgeVariant.Open : BadgeVariant.Closed)">
+                                    @(emp.IsActive ? "نشط" : "معطّل")
+                                </Badge>
+                            </td>
+                            <td>
+                                <Badge Variant="@(emp.MustChangePassword ? BadgeVariant.Preparing : BadgeVariant.Neutral)">
+                                    @(emp.MustChangePassword ? "مؤقتة" : "دائمة")
+                                </Badge>
+                            </td>
+                            <td>
+                                <div class="d-flex flex-wrap justify-content-end gap-1">
+                                    <Button Variant="ButtonVariant.Outline"
+                                            Size="ComponentSize.Sm"
+                                            Disabled="@_actionLoading"
+                                            OnClick="@(() => OpenEditDialogAsync(emp.Id))">
+                                        تعديل
+                                    </Button>
+
+                                    <Button Variant="ButtonVariant.Ghost"
+                                            Size="ComponentSize.Sm"
+                                            Disabled="@(_actionLoading || isCurrentUser)"
+                                            title="@(isCurrentUser ? "استخدم صفحة الحساب لحسابك الشخصي" : "تعيين كلمة مرور مؤقتة")"
+                                            OnClick="@(() => OpenResetPasswordDialog(emp))">
+                                        كلمة مرور
+                                    </Button>
+
+                                    <Button Variant="@(emp.IsActive ? ButtonVariant.Danger : ButtonVariant.Soft)"
+                                            Size="ComponentSize.Sm"
+                                            Disabled="@(_actionLoading || isCurrentUser)"
+                                            title="@(isCurrentUser ? "لا يمكنك تعطيل حسابك الشخصي" : (emp.IsActive ? "إيقاف الحساب" : "تفعيل الحساب"))"
+                                            OnClick="@(() => PromptStatusChange(emp))">
+                                        @(emp.IsActive ? "إيقاف" : "تفعيل")
+                                    </Button>
+                                </div>
+                            </td>
+                        </RowTemplate>
+                    </DataTable>
+
+                    @if (_paged is not null)
+                    {
+                        <Pagination Page="@_paged.Page"
+                                    PageSize="@_paged.PageSize"
+                                    TotalCount="@_paged.TotalCount"
+                                    TotalPages="@_paged.TotalPages"
+                                    Disabled="@_isLoading"
+                                    OnPageChanged="ChangePageAsync" />
+                    }
+                </div>
+            </ChildContent>
+        </Card>
+    }
 </div>
 
 <EmployeeEditorDialog Open="@_editorOpen"
@@ -255,7 +241,7 @@
     private bool _actionLoading;
     private ApiError? _pageError;
     private ApiError? _dialogError;
-    private string? _successBanner;
+    private CancellationTokenSource? _searchDebounceCts;
 
     private bool _editorOpen;
     private EmployeeEditorModel _editorModel = EmployeeEditorModel.CreateNew();
@@ -267,9 +253,27 @@
 
     private EmployeeSummaryDto? _statusTarget;
 
+    private ISnackbarService? Snackbar =>
+        ServiceProvider.GetService(typeof(ISnackbarService)) as ISnackbarService;
+
+    private bool HasActiveFilters =>
+        !string.IsNullOrWhiteSpace(_filters.Search)
+        || !string.IsNullOrWhiteSpace(_filters.Role)
+        || !string.IsNullOrWhiteSpace(_filters.IsActiveFilter)
+        || !string.IsNullOrWhiteSpace(_filters.MustChangePasswordFilter);
+
     private Guid? CurrentUserId => SessionAccessor.Current.User?.UserId;
 
     protected override Task OnInitializedAsync() => LoadEmployeesAsync();
+
+    private void Notify(SnackbarSeverity severity, string message, string? title = null) =>
+        Snackbar?.Show(severity, message, title);
+
+    private void NotifyApiError(ApiError? error, string fallbackTitle = "تعذّر إتمام العملية")
+    {
+        if (error is null) return;
+        Notify(SnackbarSeverity.Error, error.UserMessageAr, fallbackTitle);
+    }
 
     private async Task LoadEmployeesAsync()
     {
@@ -282,6 +286,7 @@
             if (result.IsFailure || result.Value is null)
             {
                 _pageError = result.Error;
+                if (_paged is not null) NotifyApiError(result.Error);
                 return;
             }
 
@@ -293,14 +298,36 @@
         }
     }
 
+    private async Task OnSearchChangedAsync(string? value)
+    {
+        _filters.Search = value;
+        _searchDebounceCts?.Cancel();
+        _searchDebounceCts?.Dispose();
+        var cts = _searchDebounceCts = new CancellationTokenSource();
+
+        try
+        {
+            await Task.Delay(300, cts.Token);
+            if (!cts.IsCancellationRequested)
+            {
+                await ApplyFiltersAsync();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
     private Task ApplyFiltersAsync()
     {
+        _searchDebounceCts?.Cancel();
         _filters.Page = PaginationDefaults.DefaultPage;
         return LoadEmployeesAsync();
     }
 
     private Task ResetFiltersAsync()
     {
+        _searchDebounceCts?.Cancel();
         _filters.Reset();
         return LoadEmployeesAsync();
     }
@@ -340,7 +367,6 @@
     private async Task OpenEditDialogAsync(Guid employeeId)
     {
         _actionLoading = true;
-        _pageError = null;
         _dialogError = null;
 
         try
@@ -348,7 +374,7 @@
             var detail = await EmployeesApiClient.GetByIdAsync(employeeId);
             if (detail.IsFailure || detail.Value is null)
             {
-                _pageError = detail.Error;
+                NotifyApiError(detail.Error, "تعذّر تحميل بيانات الموظف");
                 return;
             }
 
@@ -371,7 +397,6 @@
     private Task SaveEmployeeAsync() => _mutationGuard.TryExecuteAsync(async () =>
     {
         _dialogError = null;
-        _successBanner = null;
 
         if (_editorModel.IsEdit && _editorModel.EmployeeId.HasValue)
         {
@@ -386,7 +411,7 @@
             }
 
             _editorOpen = false;
-            _successBanner = $"تم تحديث بيانات الموظف «{updateResult.Value.FullName}» بنجاح.";
+            Notify(SnackbarSeverity.Success, $"تم تحديث بيانات «{updateResult.Value.FullName}»");
         }
         else
         {
@@ -398,7 +423,7 @@
             }
 
             _editorOpen = false;
-            _successBanner = $"تم إنشاء حساب «{createResult.Value.FullName}» بنجاح بكلمة مرور مؤقتة.";
+            Notify(SnackbarSeverity.Success, $"تم إنشاء حساب «{createResult.Value.FullName}»");
         }
 
         await LoadEmployeesAsync();
@@ -427,7 +452,6 @@
         }
 
         _dialogError = null;
-        _successBanner = null;
 
         var result = await EmployeesApiClient.ResetPasswordAsync(_resetTarget.Id, _resetModel.ToRequest());
         if (result.IsFailure)
@@ -438,15 +462,11 @@
 
         var targetName = _resetTarget.FullName;
         CloseResetPasswordDialog();
-        _successBanner = $"تم تعيين كلمة مرور مؤقتة جديدة للموظف «{targetName}» وإلغاء جلساته السابقة.";
+        Notify(SnackbarSeverity.Success, $"تم تعيين كلمة مرور مؤقتة لـ «{targetName}»");
         await LoadEmployeesAsync();
     });
 
-    private void PromptStatusChange(EmployeeSummaryDto emp)
-    {
-        _pageError = null;
-        _statusTarget = emp;
-    }
+    private void PromptStatusChange(EmployeeSummaryDto emp) => _statusTarget = emp;
 
     private void CloseStatusDialog() => _statusTarget = null;
 
@@ -458,8 +478,8 @@
         }
 
         return _statusTarget.IsActive
-            ? $"سيتم إيقاف حساب «{_statusTarget.FullName}» وإلغاء جميع جلسات دخوله فوراً. لا يمكن إيقاف آخر مسؤول نشط في النظام."
-            : $"سيتم تفعيل حساب «{_statusTarget.FullName}» وتمكينه من الطلب فوراً إذا كانت جلسة اليوم مفتوحة حالياً.";
+            ? $"سيتم إيقاف حساب «{_statusTarget.FullName}» وإنهاء جلساته فوراً."
+            : $"سيتم تفعيل حساب «{_statusTarget.FullName}» وإعادة صلاحية الدخول.";
     }
 
     private Task ConfirmStatusChangeAsync() => _mutationGuard.TryExecuteAsync(async () =>
@@ -469,8 +489,6 @@
             return;
         }
 
-        _pageError = null;
-        _successBanner = null;
         var nextActive = !_statusTarget.IsActive;
         var targetName = _statusTarget.FullName;
 
@@ -482,13 +500,21 @@
 
         if (result.IsFailure)
         {
-            _pageError = result.Error;
+            NotifyApiError(result.Error);
             return;
         }
 
-        _successBanner = nextActive
-            ? $"تم تفعيل حساب «{targetName}» بنجاح."
-            : $"تم إيقاف حساب «{targetName}» بنجاح.";
+        Notify(
+            SnackbarSeverity.Success,
+            nextActive
+                ? $"تم تفعيل حساب «{targetName}»"
+                : $"تم إيقاف حساب «{targetName}»");
         await LoadEmployeesAsync();
     });
+
+    public void Dispose()
+    {
+        _searchDebounceCts?.Cancel();
+        _searchDebounceCts?.Dispose();
+    }
 }

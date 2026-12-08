@@ -2,49 +2,44 @@
 @using System.Globalization
 @using MosnadFood.Web.Services.Employee
 
-<Card Title="@Title" Description="@Description">
-    <HeaderActions>
+<section class="mf-dash__panel" aria-label="@Title">
+    <div class="mf-dash__section-head">
+        <h2 class="mf-dash__section-title">@Title</h2>
         <Badge Variant="@StatusBadge">@StatusLabel</Badge>
-    </HeaderActions>
-    <ChildContent>
-        <div class="d-flex flex-column gap-3">
-            <div class="row g-2 text-center">
-                <div class="col-4">
-                    <div class="p-2 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
-                        <div class="mf-body-sm">ميزانية الشركة</div>
-                        <div class="fw-bold" dir="ltr">@EmployeeStatusFormatting.FormatMoney(BasicBudget, CurrencyCode)</div>
-                    </div>
-                </div>
-                <div class="col-4">
-                    <div class="p-2 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
-                        <div class="mf-body-sm">الزيادة المسموحة</div>
-                        <div class="fw-bold" dir="ltr">@EmployeeStatusFormatting.FormatMoney(AllowedExcess, CurrencyCode)</div>
-                    </div>
-                </div>
-                <div class="col-4">
-                    <div class="p-2 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
-                        <div class="mf-body-sm">المجموع الحالي</div>
-                        <div class="fw-bold" dir="ltr">@EmployeeStatusFormatting.FormatMoney(CurrentTotal, CurrencyCode)</div>
-                    </div>
-                </div>
-            </div>
+    </div>
 
-            <div class="mf-budget-track"
-                 role="progressbar"
-                 aria-label="استهلاك الميزانية اليومية"
-                 aria-valuenow="@ProgressPercent"
-                 aria-valuemin="0"
-                 aria-valuemax="100">
-                <div class="@FillClass" style="@($"width: {ProgressPercent.ToString(CultureInfo.InvariantCulture)}%;")"></div>
-            </div>
-
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mf-body-sm">
-                <span>حصة الشركة التقديرية: <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(CompanyShare, CurrencyCode)</strong></span>
-                <span>مساهمة الموظف التقديرية: <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(EmployeeShare, CurrencyCode)</strong></span>
-            </div>
+    <div class="mf-dash__kv-list">
+        <div class="mf-dash__kv-item">
+            <span class="mf-dash__kv-label">الميزانية الأساسية</span>
+            <span class="mf-dash__kv-value" dir="ltr">@EmployeeStatusFormatting.FormatMoney(BasicBudget, CurrencyCode)</span>
         </div>
-    </ChildContent>
-</Card>
+        <div class="mf-dash__kv-item">
+            <span class="mf-dash__kv-label">الزيادة المسموحة</span>
+            <span class="mf-dash__kv-value" dir="ltr">@EmployeeStatusFormatting.FormatMoney(AllowedExcess, CurrencyCode)</span>
+        </div>
+    </div>
+
+    <div class="mf-budget-track"
+         role="progressbar"
+         aria-label="استهلاك الميزانية اليومية"
+         aria-valuenow="@ProgressPercent"
+         aria-valuemin="0"
+         aria-valuemax="100">
+        <div class="@FillClass" style="@($"width: {ProgressPercent.ToString(CultureInfo.InvariantCulture)}%;")"></div>
+    </div>
+
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mf-body-sm">
+        <span>المجموع: <strong dir="ltr" style="color: var(--mf-text-primary);">@EmployeeStatusFormatting.FormatMoney(CurrentTotal, CurrencyCode)</strong></span>
+        @if (EmployeeShare > 0m)
+        {
+            <span>مساهمة الموظف: <strong dir="ltr" style="color: var(--mf-status-preparing-fg);">@EmployeeStatusFormatting.FormatMoney(EmployeeShare, CurrencyCode)</strong></span>
+        }
+        else
+        {
+            <span>تغطيها الشركة بالكامل</span>
+        }
+    </div>
+</section>
 
 @code {
     [Parameter] public string Title { get; set; } = "الميزانية اليومية";
@@ -55,7 +50,6 @@
     [Parameter] public string CurrencyCode { get; set; } = "YER";
 
     private decimal MaximumAllowed => BasicBudget + AllowedExcess;
-    private decimal CompanyShare => Math.Min(CurrentTotal, BasicBudget);
     private decimal EmployeeShare => Math.Max(0m, CurrentTotal - BasicBudget);
     private bool ExceedsMax => MaximumAllowed > 0m && CurrentTotal > MaximumAllowed;
     private bool NeedsApproval => EmployeeShare > 0m && !ExceedsMax;
@@ -85,6 +79,6 @@
     private string StatusLabel => ExceedsMax
         ? "يتجاوز الحد الأقصى"
         : NeedsApproval
-            ? "يتطلب اعتماد المسؤول"
-            : "ضمن الميزانية الأساسية";
+            ? "يتطلب موافقة المسؤول"
+            : "ضمن الميزانية";
 }

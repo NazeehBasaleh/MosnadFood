@@ -120,7 +120,7 @@ public sealed class MenuImagesWebTests
             [nameof(FoodCard.Quantity)] = 0
         });
         Assert.Contains("نصف شواية", cardHtml, StringComparison.Ordinal);
-        Assert.Contains("2,500 YER", cardHtml, StringComparison.Ordinal);
+        Assert.Contains("2,500 ر.ي", cardHtml, StringComparison.Ordinal);
         Assert.Contains("إضافة للسلة", cardHtml, StringComparison.Ordinal);
         Assert.Contains("loading=\"lazy\"", cardHtml, StringComparison.Ordinal);
         Assert.DoesNotContain("الوحدة:", cardHtml, StringComparison.Ordinal);

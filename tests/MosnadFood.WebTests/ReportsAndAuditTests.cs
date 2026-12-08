@@ -44,7 +44,7 @@ public sealed class ReportsAndAuditTests : IClassFixture<WebApplicationFactory<P
         Assert.Null(ReportsAndAuditFormatting.ValidateDateRange(new DateOnly(2026, 12, 1), anchor));
 
         Assert.Equal("غير محدد بعد", ReportsAndAuditFormatting.FormatNullableMoney(null, "YER"));
-        Assert.Equal("0 YER", ReportsAndAuditFormatting.FormatNullableMoney(0m, "YER"));
+        Assert.Equal("0 ر.ي", ReportsAndAuditFormatting.FormatNullableMoney(0m, "YER"));
 
         Assert.Equal("جلسة مفقودة", ReportsAndAuditFormatting.DescribeCompletenessStatus(FinancialCompletenessStatus.MissingSession).LabelAr);
         Assert.Equal("مكتملة بلا طلبات", ReportsAndAuditFormatting.DescribeCompletenessStatus(FinancialCompletenessStatus.ZeroOrderCompleted).LabelAr);
@@ -127,8 +127,8 @@ public sealed class ReportsAndAuditTests : IClassFixture<WebApplicationFactory<P
 
         // 1) Daily complete report
         var completeHtml = await RenderReportsAsync(CreateDailyReport(sessionExists: true, FinancialCompletenessStatus.Complete));
-        Assert.Contains("23,000 YER", completeHtml, StringComparison.Ordinal);
-        Assert.Contains("21,000 YER", completeHtml, StringComparison.Ordinal);
+        Assert.Contains("23,000 ر.ي", completeHtml, StringComparison.Ordinal);
+        Assert.Contains("21,000 ر.ي", completeHtml, StringComparison.Ordinal);
         Assert.Contains("سالم علي", completeHtml, StringComparison.Ordinal);
         Assert.Contains("موافقة ذاتية", completeHtml, StringComparison.Ordinal);
 

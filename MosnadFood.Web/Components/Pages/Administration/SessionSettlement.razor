@@ -6,45 +6,48 @@
 @inject IAdminDailyOrdersApiClient DailyOrdersClient
 @inject NavigationManager Navigation
 
-<PageTitle>تصدير المطعم وإتمام الجلسة — مسند فود</PageTitle>
+<PageTitle>التصدير والتسوية — مسند فود</PageTitle>
 
 <div class="d-flex flex-column gap-4">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
         <div>
-            <h1 class="mf-h2 mb-1">تصدير طلب المطعم وإتمام الجلسة</h1>
+            <h1 class="mf-h2 mb-0">التصدير والتسوية</h1>
             @if (_session is not null)
             {
-                <p class="mf-body-sm mb-0">
-                    @_session.RestaurantName · جلسة <span dir="ltr">@_session.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                <p class="mf-body-sm mt-1 mb-0">
+                    @_session.RestaurantName · <span class="mf-tabular" dir="ltr">@_session.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
                 </p>
-            }
-            else
-            {
-                <p class="mf-body-sm mb-0">معاينة الطلب المجمع وتصدير ملف PDF وإقفال التسوية المالية اليومية.</p>
             }
         </div>
 
         <div class="d-flex flex-wrap gap-2">
             <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="@(() => Navigation.NavigateTo("/admin/sessions"))">
-                العودة للجلسات والطلبات
+                العودة للجلسات
             </Button>
             <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" Disabled="@_isLoading" OnClick="LoadSessionAsync">
-                تحديث
+                <IconsaxIcon Name="IconsaxIconName.Refresh" Class="mf-icon-sm" />
+                <span>تحديث</span>
             </Button>
         </div>
     </div>
 
     @if (_error is not null)
     {
-        <Alert Variant="AlertVariant.Danger"
-               Title="تعذّر تحميل بيانات الجلسة"
-               Description="@_error.UserMessageAr" />
+        <div class="mf-dash__retry" role="alert">
+            <div>
+                <strong>تعذّر تحميل بيانات الجلسة</strong>
+                <p class="mf-body-sm mb-0">@_error.UserMessageAr</p>
+            </div>
+            <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="LoadSessionAsync">
+                إعادة المحاولة
+            </Button>
+        </div>
     }
     else if (_isLoading)
     {
-        <Card Title="جارٍ تحميل بيانات الجلسة...">
+        <div class="mf-panel p-4">
             <Skeleton Variant="SkeletonVariant.Rect" />
-        </Card>
+        </div>
     }
     else if (_session is not null)
     {

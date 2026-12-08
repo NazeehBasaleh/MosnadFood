@@ -6,154 +6,159 @@
 @using MosnadFood.Web.Services.Admin
 @using MosnadFood.Web.Services.Errors
 @inject IAuditLogsApiClient AuditLogsClient
+@inject IServiceProvider ServiceProvider
 
 <PageTitle>سجل التدقيق — مسند فود</PageTitle>
 
 <div class="d-flex flex-column gap-4">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
         <div>
-            <h1 class="mf-h2 mb-1">سجل التدقيق والعمليات</h1>
-            <p class="mf-body-sm mb-0">تتبع زمني موثّق لجميع الإجراءات الإدارية والمالية وتغييرات البيانات الحساسة.</p>
+            <h1 class="mf-h2 mb-0">سجل التدقيق</h1>
+            @if (_paged is not null)
+            {
+                <p class="mf-body-sm mt-1 mb-0">الإجمالي: @_paged.TotalCount عملية</p>
+            }
         </div>
 
-        <Button Variant="ButtonVariant.Outline" Disabled="@_isLoading" OnClick="LoadAuditLogsAsync">
-            تحديث السجل
+        <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" Disabled="@_isLoading" OnClick="LoadAuditLogsAsync">
+            <IconsaxIcon Name="IconsaxIconName.Refresh" Class="mf-icon-sm" />
+            <span>تحديث</span>
         </Button>
     </div>
 
-    <Card Title="تصفية سجل التدقيق">
-        <div class="row g-3 align-items-end">
-            <div class="col-6 col-md-3 col-lg-2">
-                <Input Id="audit-from-date" Label="من تاريخ" Type="date" @bind-Value="_fromDateText" />
-            </div>
+    <div class="d-flex flex-wrap align-items-end gap-2">
+        <div style="min-width: 140px;">
+            <Input Id="audit-from-date" Label="من تاريخ" Type="date" @bind-Value="_fromDateText" />
+        </div>
 
-            <div class="col-6 col-md-3 col-lg-2">
-                <Input Id="audit-to-date" Label="إلى تاريخ" Type="date" @bind-Value="_toDateText" />
-            </div>
+        <div style="min-width: 140px;">
+            <Input Id="audit-to-date" Label="إلى تاريخ" Type="date" @bind-Value="_toDateText" />
+        </div>
 
-            <div class="col-12 col-md-6 col-lg-2">
-                <Select TValue="string"
-                        Id="audit-actor-type"
-                        Label="نوع المنفّذ"
-                        Value="@_actorTypeFilter"
-                        ValueChanged="OnActorTypeChangedAsync">
-                    <option value="">الكل</option>
-                    <option value="@AuditActorType.User">مستخدم</option>
-                    <option value="@AuditActorType.System">النظام الآلي</option>
-                </Select>
-            </div>
+        <div style="min-width: 135px;">
+            <Select TValue="string"
+                    Id="audit-actor-type"
+                    Label="نوع المنفّذ"
+                    Value="@_actorTypeFilter"
+                    ValueChanged="OnActorTypeChangedAsync">
+                <option value="">الكل</option>
+                <option value="@AuditActorType.User">مستخدم</option>
+                <option value="@AuditActorType.System">النظام الآلي</option>
+            </Select>
+        </div>
 
-            <div class="col-6 col-md-4 col-lg-2">
-                <Input Id="audit-action"
-                       Label="نوع الحدث (Action)"
-                       Placeholder="مثال: OrderApproved"
-                       @bind-Value="_actionFilter" />
-            </div>
+        <div style="min-width: 165px;">
+            <Input Id="audit-action"
+                   Label="نوع الحدث"
+                   Placeholder="OrderApproved"
+                   @bind-Value="_actionFilter" />
+        </div>
 
-            <div class="col-6 col-md-4 col-lg-2">
-                <Input Id="audit-entity-type"
-                       Label="نوع الكيان"
-                       Placeholder="مثال: DailySession"
-                       @bind-Value="_entityTypeFilter" />
-            </div>
+        <div style="min-width: 155px;">
+            <Input Id="audit-entity-type"
+                   Label="نوع الكيان"
+                   Placeholder="DailySession"
+                   @bind-Value="_entityTypeFilter" />
+        </div>
 
-            <div class="col-12 col-md-4 col-lg-2 d-flex gap-2">
-                <Button Variant="ButtonVariant.Primary" Block="true" Disabled="@_isLoading" OnClick="ApplyFiltersAsync">
-                    تطبيق
-                </Button>
-                <Button Variant="ButtonVariant.Outline" Disabled="@_isLoading" OnClick="ResetFiltersAsync">
+        <div class="d-flex gap-2">
+            <Button Variant="ButtonVariant.Primary" Disabled="@_isLoading" OnClick="ApplyFiltersAsync">
+                تطبيق
+            </Button>
+            @if (HasActiveFilters)
+            {
+                <Button Variant="ButtonVariant.Ghost" Disabled="@_isLoading" OnClick="ResetFiltersAsync">
                     مسح
                 </Button>
-            </div>
+            }
         </div>
-    </Card>
+    </div>
 
-    @if (!string.IsNullOrWhiteSpace(_validationError))
+    @if (_error is not null && _paged is null)
     {
-        <Alert Variant="AlertVariant.Warning"
-               Title="تحقق من عوامل التصفية"
-               Description="@_validationError" />
-    }
-
-    @if (_error is not null)
-    {
-        <Alert Variant="AlertVariant.Danger"
-               Title="تعذّر تحميل سجل التدقيق"
-               Description="@_error.UserMessageAr" />
-    }
-
-    <Card FlushBody="true"
-          Title="سجلات التدقيق المسجلة"
-          Description="@(_paged is null ? "جاري التحميل..." : $"إجمالي السجلات المطابقة: {_paged.TotalCount}")">
-        <ChildContent>
-            <div class="p-3 p-md-4">
-                <DataTable TItem="AuditLogDto"
-                           Items="@_paged?.Items"
-                           IsLoading="@_isLoading"
-                           AriaLabel="جدول سجل التدقيق"
-                           EmptyTitle="لا توجد سجلات تدقيق مطابقة"
-                           EmptyDescription="لم تُسجّل أحداث مطابقة لعوامل التصفية المختارة.">
-                    <HeaderTemplate>
-                        <th>الوقت</th>
-                        <th>المنفّذ</th>
-                        <th>الحدث</th>
-                        <th>الكيان</th>
-                        <th>ملخص التغيير</th>
-                        <th class="text-end">التفاصيل</th>
-                    </HeaderTemplate>
-                    <RowTemplate Context="entry">
-                        @{
-                            var actorMeta = ReportsAndAuditFormatting.DescribeActorType(entry.ActorType);
-                        }
-                        <td dir="ltr">
-                            <div class="d-flex flex-column">
-                                <strong>@entry.OccurredAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)</strong>
-                                <span class="mf-body-sm">#@entry.Id</span>
-                            </div>
-                        </td>
-                        <td>
-                            <div class="d-flex flex-column gap-1">
-                                <span class="fw-semibold">@(string.IsNullOrWhiteSpace(entry.ActorFullName) ? "النظام الآلي" : entry.ActorFullName)</span>
-                                <Badge Variant="@actorMeta.Badge">@actorMeta.LabelAr</Badge>
-                            </div>
-                        </td>
-                        <td>
-                            <div class="d-flex flex-column">
-                                <span class="fw-semibold">@AuditChangeFormatter.FormatActionAr(entry.Action)</span>
-                                <span class="mf-body-sm" dir="ltr">@entry.Action</span>
-                            </div>
-                        </td>
-                        <td>
-                            <div class="d-flex flex-column">
-                                <span>@AuditChangeFormatter.FormatEntityTypeAr(entry.EntityType)</span>
-                                <span class="mf-body-sm" dir="ltr">@($"{entry.EntityType} #{entry.EntityId}")</span>
-                            </div>
-                        </td>
-                        <td>
-                            <span class="mf-body-sm">@AuditChangeFormatter.BuildChangeSummary(entry.OldValuesJson, entry.NewValuesJson)</span>
-                        </td>
-                        <td class="text-end">
-                            <Button Variant="ButtonVariant.Outline"
-                                    Size="ComponentSize.Sm"
-                                    OnClick="@(() => OpenDetails(entry))">
-                                عرض التغييرات
-                            </Button>
-                        </td>
-                    </RowTemplate>
-                </DataTable>
-
-                @if (_paged is not null)
-                {
-                    <Pagination Page="@_paged.Page"
-                                PageSize="@_paged.PageSize"
-                                TotalCount="@_paged.TotalCount"
-                                TotalPages="@_paged.TotalPages"
-                                Disabled="@_isLoading"
-                                OnPageChanged="ChangePageAsync" />
-                }
+        <div class="mf-dash__retry" role="alert">
+            <div>
+                <strong>تعذّر تحميل سجل التدقيق</strong>
+                <p class="mf-body-sm mb-0">@_error.UserMessageAr</p>
             </div>
-        </ChildContent>
-    </Card>
+            <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="LoadAuditLogsAsync">
+                إعادة المحاولة
+            </Button>
+        </div>
+    }
+    else
+    {
+        <Card FlushBody="true">
+            <ChildContent>
+                <div class="p-3 p-md-4">
+                    <DataTable TItem="AuditLogDto"
+                               Items="@_paged?.Items"
+                               IsLoading="@_isLoading"
+                               AriaLabel="جدول سجل التدقيق"
+                               EmptyTitle="لا توجد سجلات تدقيق مطابقة"
+                               EmptyDescription="لم تُسجّل أحداث مطابقة لعوامل التصفية المختارة.">
+                        <HeaderTemplate>
+                            <th>الوقت</th>
+                            <th>المنفّذ</th>
+                            <th>الحدث</th>
+                            <th>الكيان</th>
+                            <th>ملخص التغيير</th>
+                            <th class="text-end">التفاصيل</th>
+                        </HeaderTemplate>
+                        <RowTemplate Context="entry">
+                            @{
+                                var actorMeta = ReportsAndAuditFormatting.DescribeActorType(entry.ActorType);
+                            }
+                            <td class="mf-tabular" dir="ltr">
+                                <div class="d-flex flex-column">
+                                    <strong>@entry.OccurredAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</strong>
+                                    <span class="mf-body-sm">#@entry.Id</span>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="d-flex flex-column gap-1">
+                                    <span class="fw-semibold">@(string.IsNullOrWhiteSpace(entry.ActorFullName) ? "النظام الآلي" : entry.ActorFullName)</span>
+                                    <Badge Variant="@actorMeta.Badge">@actorMeta.LabelAr</Badge>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="d-flex flex-column">
+                                    <span class="fw-semibold">@AuditChangeFormatter.FormatActionAr(entry.Action)</span>
+                                    <span class="mf-body-sm" dir="ltr">@entry.Action</span>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="d-flex flex-column">
+                                    <span>@AuditChangeFormatter.FormatEntityTypeAr(entry.EntityType)</span>
+                                    <span class="mf-body-sm" dir="ltr">@($"{entry.EntityType} #{entry.EntityId}")</span>
+                                </div>
+                            </td>
+                            <td>
+                                <span class="mf-body-sm">@AuditChangeFormatter.BuildChangeSummary(entry.OldValuesJson, entry.NewValuesJson)</span>
+                            </td>
+                            <td class="text-end">
+                                <Button Variant="ButtonVariant.Outline"
+                                        Size="ComponentSize.Sm"
+                                        OnClick="@(() => OpenDetails(entry))">
+                                    التفاصيل
+                                </Button>
+                            </td>
+                        </RowTemplate>
+                    </DataTable>
+
+                    @if (_paged is not null)
+                    {
+                        <Pagination Page="@_paged.Page"
+                                    PageSize="@_paged.PageSize"
+                                    TotalCount="@_paged.TotalCount"
+                                    TotalPages="@_paged.TotalPages"
+                                    Disabled="@_isLoading"
+                                    OnPageChanged="ChangePageAsync" />
+                    }
+                </div>
+            </ChildContent>
+        </Card>
+    }
 </div>
 
 <Dialog Open="@(_selectedEntry is not null)"
@@ -226,7 +231,16 @@
 
     private bool _isLoading = true;
     private ApiError? _error;
-    private string? _validationError;
+
+    private ISnackbarService? Snackbar =>
+        ServiceProvider.GetService(typeof(ISnackbarService)) as ISnackbarService;
+
+    private bool HasActiveFilters =>
+        !string.IsNullOrWhiteSpace(_fromDateText)
+        || !string.IsNullOrWhiteSpace(_toDateText)
+        || !string.IsNullOrWhiteSpace(_actorTypeFilter)
+        || !string.IsNullOrWhiteSpace(_actionFilter)
+        || !string.IsNullOrWhiteSpace(_entityTypeFilter);
 
     protected override Task OnInitializedAsync() => LoadAuditLogsAsync();
 
@@ -267,7 +281,6 @@
     private async Task LoadAuditLogsAsync()
     {
         _error = null;
-        _validationError = null;
 
         DateTimeOffset? fromUtc = null;
         DateTimeOffset? toUtc = null;
@@ -284,7 +297,7 @@
 
         if (fromUtc.HasValue && toUtc.HasValue && fromUtc.Value > toUtc.Value)
         {
-            _validationError = "يجب أن يكون تاريخ البداية أسبق من أو مساوياً لتاريخ النهاية.";
+            Snackbar?.Show(SnackbarSeverity.Warning, "يجب أن يكون تاريخ البداية أسبق من أو مساوياً لتاريخ النهاية.", "تحقق من التاريخ");
             _isLoading = false;
             return;
         }
@@ -308,6 +321,8 @@
             if (res.IsFailure || res.Value is null)
             {
                 _error = res.Error;
+                if (_paged is not null && res.Error is not null)
+                    Snackbar?.Show(SnackbarSeverity.Error, res.Error.UserMessageAr, "تعذّر تحديث السجل");
                 return;
             }
 

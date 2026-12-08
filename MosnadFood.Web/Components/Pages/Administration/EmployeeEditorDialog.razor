@@ -6,21 +6,14 @@
 @using MosnadFood.Web.Services.Errors
 
 <Dialog Open="@Open"
-        Title="@(Model.IsEdit ? "تعديل بيانات الموظف" : "إضافة موظف جديد")"
-        Description="@(Model.IsEdit ? "تحديث البيانات الشخصية والدور الوظيفي." : "ينشئ حساباً نشطاً بكلمة مرور مؤقتة يلزم تغييرها عند أول دخول.")"
+        Title="@(Model.IsEdit ? "تعديل بيانات الموظف" : "إضافة موظف")"
         Size="ComponentSize.Md"
         CloseDisabled="@IsSubmitting"
         CloseOnBackdrop="@(!IsSubmitting)"
         OnClose="OnCancel">
     <ChildContent>
         <div class="d-flex flex-column gap-3">
-            @if (!Model.IsEdit)
-            {
-                <Alert Variant="AlertVariant.Info"
-                       Title="حساب بكلمة مرور مؤقتة"
-                       Description="يُطلب من الموظف تعيين كلمة مرور دائمة فور تسجيل دخوله الأول، ويُمنح أهلية الطلب لنفس اليوم إذا كانت الجلسة مفتوحة." />
-            }
-            else if (IsEditingSelfAdminWarning)
+            @if (IsEditingSelfAdminWarning)
             {
                 <Alert Variant="AlertVariant.Warning"
                        Title="تنبيه حماية آخر مسؤول نشط"
@@ -110,8 +103,8 @@
                                 Required="true"
                                 Disabled="@IsSubmitting"
                                 @bind-Value="Model.Role">
-                            <option value="@RoleNames.Employee">موظف (Employee)</option>
-                            <option value="@RoleNames.Admin">مسؤول نظام (Admin)</option>
+                            <option value="@RoleNames.Employee">موظف</option>
+                            <option value="@RoleNames.Admin">مسؤول نظام</option>
                         </Select>
                     </div>
 
@@ -122,8 +115,8 @@
                                            Label="كلمة المرور المؤقتة"
                                            Required="true"
                                            AutoComplete="new-password"
-                                           Placeholder="7 خانات على الأقل (مثل أرقام أو أحرف إنجليزية)"
-                                           Hint="تُسلَّم للموظف للدخول الأول ثم يُلزم بتغييرها فوراً، بدون حروف أو أرقام عربية."
+                                           Placeholder="7 خانات على الأقل (أرقام أو أحرف إنجليزية)"
+                                           Hint="يُطلب من الموظف تغييرها عند أول دخول."
                                            Disabled="@IsSubmitting"
                                            @bind-Value="Model.TemporaryPassword" />
                         </div>

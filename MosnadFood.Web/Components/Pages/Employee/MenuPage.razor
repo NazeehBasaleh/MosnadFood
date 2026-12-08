@@ -1,42 +1,53 @@
 @page "/employee/menu"
-@using MasnadFood.Core.Contracts.DailySessions
 @using MasnadFood.Core.Contracts.Menu
 @using MosnadFood.Web.Services.Employee
 @using MosnadFood.Web.Services.Errors
+@using MosnadFood.Web.Services.Notifications
 @implements IDisposable
 @inject IEmployeeOrderingApiClient OrderingApiClient
 @inject EmployeeCartState CartState
 @inject NavigationManager Navigation
+@inject IServiceProvider ServiceProvider
 
 <PageTitle>قائمة الطعام — مسند فود</PageTitle>
 
-<div class="d-flex flex-column gap-4">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+<div class="mf-dash">
+    <div class="mf-dash__header">
         <div>
-            <h1 class="mf-h2 mb-1">قائمة الطعام اليومية</h1>
-            <p class="mf-body-sm mb-0">الأصناف المتاحة حالياً من المطعم المعتمد.</p>
+            <h1 class="mf-dash__title">قائمة الطعام</h1>
+            @if (!string.IsNullOrWhiteSpace(CartState.Session?.RestaurantName))
+            {
+                <p class="mf-dash__subtitle">@CartState.Session!.RestaurantName</p>
+            }
         </div>
 
         <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="LoadMenuAsync" Disabled="@_isLoading">
-            تحديث القائمة
+            <IconsaxIcon Name="IconsaxIconName.Refresh" />
+            <span>تحديث</span>
         </Button>
     </div>
 
+    @if (!_isLoading && _error is null && !CanMutateCart)
+    {
+        <div class="mf-settlement-notice mf-settlement-notice--warning" role="status">
+            <span>
+                @(CartState.Session?.CanOrder == true
+                    ? "حالة طلبك الحالي لا تسمح بتعديل الأصناف من القائمة؛ راجع السلة."
+                    : "التصفح للقراءة فقط — نافذة الطلبات غير متاحة حاليًا.")
+            </span>
+        </div>
+    }
+
     @if (_error is not null)
     {
-        <Alert Variant="AlertVariant.Danger"
-               Title="تعذّر تحميل قائمة الطعام"
-               Description="@_error.UserMessageAr" />
+        <section class="mf-dash__retry" role="status" aria-live="polite">
+            <p class="mf-body mb-0">@_error.UserMessageAr</p>
+            <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="LoadMenuAsync">
+                إعادة المحاولة
+            </Button>
+        </section>
     }
-
-    @if (!_isLoading && !CanMutateCart)
-    {
-        <Alert Variant="AlertVariant.Warning"
-               Title="التصفح للقراءة فقط"
-               Description="@(CartState.Session?.CanOrder == true ? "حالة طلبك الحالي لا تسمح بتعديل الأصناف من القائمة مباشرة؛ راجع السلة." : "جلسة الطلبات غير مفتوحة حالياً أو الحساب غير مؤهل للطلب اليوم.")" />
-    }
-
-    @if (_isLoading)
+    else if (_isLoading)
     {
         <div class="row g-3">
             @for (var i = 0; i < 4; i++)
@@ -49,17 +60,20 @@
     }
     else if (CartState.Menu is null || CartState.Menu.Categories.Count == 0)
     {
-        <EmptyState Title="لا توجد أصناف متاحة حالياً"
-                    Description="قد تكون التصنيفات معطّلة أو جميع الأصناف غير متوفرة مؤقتاً." />
+        <EmptyState Title="لا توجد أصناف متاحة حاليًا"
+                    Description="قد تكون التصنيفات معطّلة أو الأصناف غير متوفرة مؤقتًا." />
     }
     else
     {
         <div class="d-flex flex-column gap-3">
             <SearchField Placeholder="ابحث في قائمة اليوم..."
+                         ClearLabel="مسح البحث"
                          @bind-Value="_search" />
 
-            <div class="d-flex flex-wrap gap-2" role="tablist" aria-label="تصنيفات القائمة">
+            <div class="mf-emp-pills-row" role="tablist" aria-label="تصنيفات القائمة">
                 <button type="button"
+                        role="tab"
+                        aria-selected="@(_selectedCategoryId is null ? "true" : "false")"
                         class="@($"mf-pill {(_selectedCategoryId is null ? "is-active" : null)}")"
                         @onclick="() => _selectedCategoryId = null">
                     الكل
@@ -67,6 +81,8 @@
                 @foreach (var category in CartState.Menu.Categories)
                 {
                     <button type="button"
+                            role="tab"
+                            aria-selected="@(_selectedCategoryId == category.CategoryId ? "true" : "false")"
                             class="@($"mf-pill {(_selectedCategoryId == category.CategoryId ? "is-active" : null)}")"
                             @onclick="() => _selectedCategoryId = category.CategoryId">
                         @category.CategoryName
@@ -78,8 +94,8 @@
         var filteredGroups = GetFilteredGroups().ToList();
         @if (filteredGroups.Count == 0)
         {
-            <EmptyState Title="لا توجد أصناف مطابقة للبحث"
-                        Description="جرّب مسح نص البحث أو اختيار تصنيف آخر." />
+            <EmptyState Title="لا توجد أصناف مطابقة"
+                        Description="جرّب تغيير البحث أو اختيار تصنيف آخر." />
         }
         else
         {
@@ -91,18 +107,19 @@
                         {
                             <MenuImage ImageUrl="@group.ImageUrl" Alt="@group.CategoryName" Compact="true" />
                         }
-                        <h2 class="mf-h4 mb-0">@group.CategoryName</h2>
+                        <h2 class="mf-dash__section-title">@group.CategoryName</h2>
                     </div>
+
                     <div class="row g-3">
                         @foreach (var item in group.Items)
                         {
-                            <div class="col-12 col-md-6 col-lg-4">
+                            <div class="col-12 col-sm-6 col-lg-4">
                                 <FoodCard Item="@item"
                                           CategoryName="@group.CategoryName"
                                           CurrencyCode="@CartState.Menu.CurrencyCode"
                                           Quantity="@CartState.GetQuantity(item.Id)"
                                           Disabled="@(!CanMutateCart)"
-                                          OnQuantityChanged="@(qty => CartState.SetItemQuantity(item, qty))" />
+                                          OnQuantityChanged="@(qty => HandleItemQuantityChanged(item, qty))" />
                             </div>
                         }
                     </div>
@@ -115,20 +132,20 @@
     {
         var estimate = CartState.GetEstimate();
         <div class="mf-cart-sticky">
-            <Card Promo="true">
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-                    <div class="d-flex flex-column">
-                        <span class="fw-bold">السلة: @CartState.TotalItemCount أصناف</span>
-                        <span class="small" dir="ltr">
-                            التقدير: @EmployeeStatusFormatting.FormatMoney(estimate.EstimatedTotal, CartState.Menu?.CurrencyCode ?? "YER")
-                        </span>
-                    </div>
-                    <Button Variant="ButtonVariant.Secondary"
-                            OnClick="@(() => Navigation.NavigateTo("/employee/cart"))">
-                        مراجعة السلة والطلب
-                    </Button>
+            <div class="mf-cart-sticky__bar">
+                <div class="d-flex flex-column">
+                    <span class="fw-semibold">@CartState.TotalItemCount أصناف في السلة</span>
+                    <span class="small" style="opacity: 0.85;" dir="ltr">
+                        الإجمالي التقديري: @EmployeeStatusFormatting.FormatMoney(estimate.EstimatedTotal, CartState.Menu?.CurrencyCode ?? "YER")
+                    </span>
                 </div>
-            </Card>
+                <Button Variant="ButtonVariant.Primary"
+                        Size="ComponentSize.Sm"
+                        OnClick="@(() => Navigation.NavigateTo("/employee/cart"))">
+                    <IconsaxIcon Name="IconsaxIconName.ShoppingCart" />
+                    <span>مراجعة الطلب</span>
+                </Button>
+            </div>
         </div>
     }
 </div>
@@ -139,21 +156,14 @@
     private int? _selectedCategoryId;
     private string? _search;
 
-    private bool CanMutateCart
-    {
-        get
-        {
-            if (CartState.Session?.CanOrder != true)
-            {
-                return false;
-            }
+    private ISnackbarService? Snackbar => ServiceProvider.GetService(typeof(ISnackbarService)) as ISnackbarService;
 
-            return CartState.TodayOrder is null ||
-                   CartState.TodayOrder.Order is null ||
-                   CartState.TodayOrder.CanEditDraft ||
-                   CartState.TodayOrder.CanReviseAndSubmit;
-        }
-    }
+    private bool CanMutateCart =>
+        CartState.Session?.CanOrder == true &&
+        (CartState.TodayOrder is null ||
+         CartState.TodayOrder.Order is null ||
+         CartState.TodayOrder.CanEditDraft ||
+         CartState.TodayOrder.CanReviseAndSubmit);
 
     protected override async Task OnInitializedAsync()
     {
@@ -172,6 +182,10 @@
             if (sessionResult.IsFailure || sessionResult.Value is null)
             {
                 _error = sessionResult.Error;
+                if (_error is not null)
+                {
+                    Snackbar?.ShowError(_error, new SnackbarOptions(DeduplicationKey: $"emp-menu-session-{_error.ErrorCode}"));
+                }
                 return;
             }
 
@@ -179,6 +193,10 @@
             if (menuResult.IsFailure || menuResult.Value is null)
             {
                 _error = menuResult.Error;
+                if (_error is not null)
+                {
+                    Snackbar?.ShowError(_error, new SnackbarOptions(DeduplicationKey: $"emp-menu-{_error.ErrorCode}"));
+                }
                 return;
             }
 
@@ -197,6 +215,16 @@
         finally
         {
             _isLoading = false;
+        }
+    }
+
+    private void HandleItemQuantityChanged(MenuFoodItemDto item, int qty)
+    {
+        var prev = CartState.GetQuantity(item.Id);
+        CartState.SetItemQuantity(item, qty);
+        if (prev == 0 && qty == 1)
+        {
+            Snackbar?.ShowSuccess($"تمت إضافة «{item.Name}» إلى السلة", options: new SnackbarOptions(DeduplicationKey: $"cart-add-{item.Id}"));
         }
     }
 

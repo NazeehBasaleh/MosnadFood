@@ -177,7 +177,7 @@ public sealed class RestaurantExportAndCompletionTests : IClassFixture<WebApplic
     {
         // Navigation active resolution for /admin/sessions/{id}/settlement
         var (title, group) = PortalNavigationRegistry.ResolveAdminPageMeta("/admin/sessions/10/settlement");
-        Assert.Equal("الطلبات اليومية والجلسات", title);
+        Assert.Equal("الجلسات والطلبات", title);
         Assert.Equal("التشغيل اليومي", group);
 
         // 1) Pending approvals block export
@@ -212,9 +212,10 @@ public sealed class RestaurantExportAndCompletionTests : IClassFixture<WebApplic
             deliveryFee: 1000m, companyTotalCost: 21000m, grandTotal: 23000m,
             exportedAtUtc: DateTimeOffset.UtcNow, completedAtUtc: DateTimeOffset.UtcNow);
         var completedHtml = await RenderPanelAsync(completedSession, exportedPreview);
-        Assert.Contains("23,000 YER", completedHtml, StringComparison.Ordinal);
-        Assert.Contains("21,000 YER", completedHtml, StringComparison.Ordinal);
+        Assert.Contains("23,000 ر.ي", completedHtml, StringComparison.Ordinal);
+        Assert.Contains("21,000 ر.ي", completedHtml, StringComparison.Ordinal);
         Assert.Contains("تنزيل ملف PDF التاريخي", completedHtml, StringComparison.Ordinal);
+        Assert.DoesNotContain("mf-alert", completedHtml, StringComparison.Ordinal);
 
         // 5) Route authorization
         var ticketStore = _webFactory.Services.GetRequiredService<IServerAuthTicketStore>();

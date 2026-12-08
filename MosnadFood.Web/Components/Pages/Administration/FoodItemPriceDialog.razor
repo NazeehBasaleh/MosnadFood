@@ -1,4 +1,5 @@
 @using MosnadFood.Web.Services.Admin
+@using MosnadFood.Web.Services.Employee
 @using MosnadFood.Web.Services.Errors
 
 <Dialog Open="@Open"
@@ -10,10 +11,6 @@
         OnClose="OnCancel">
     <ChildContent>
         <div class="d-flex flex-column gap-3">
-            <Alert Variant="AlertVariant.Info"
-                   Title="حفظ الأسعار التاريخية"
-                   Description="لا يؤثر تغيير السعر على الطلبات المؤكدة أو التاريخية السابقة؛ تُحفظ لقطة السعر القديمة كما هي." />
-
             @if (ApiError is not null)
             {
                 <Alert Variant="@(ApiError.IsConcurrencyConflict ? AlertVariant.Warning : AlertVariant.Danger)"
@@ -23,21 +20,23 @@
 
             <div class="p-3 rounded-3 d-flex align-items-center justify-content-between"
                  style="background-color: var(--mf-bg-surface-subtle);">
-                <span class="mf-body-sm">السعر الحالي:</span>
-                <strong dir="ltr">@($"{Model.CurrentPrice:N0} YER")</strong>
+                <span class="mf-body-sm">السعر الحالي</span>
+                <strong class="mf-tabular" dir="ltr">@EmployeeStatusFormatting.FormatMoney(Model.CurrentPrice)</strong>
             </div>
 
             <EditForm id="@FormId" Model="Model" OnValidSubmit="HandleSubmitAsync" FormName="mf-item-price-form">
                 <DataAnnotationsValidator />
 
                 <Input Id="item-new-price"
-                       Label="السعر الجديد (YER)"
+                       Label="السعر الجديد (ر.ي)"
                        Required="true"
                        InputMode="decimal"
                        Immediate="true"
                        Disabled="@IsSubmitting"
                        @bind-Value="Model.NewPriceText" />
             </EditForm>
+
+            <p class="mf-settlement-notice mb-0">تحديث السعر لا يغيّر أسعار الطلبات المؤكدة السابقة.</p>
         </div>
     </ChildContent>
     <FooterTemplate>
@@ -53,7 +52,7 @@
             }
             else
             {
-                <span>اعتماد السعر الجديد</span>
+                <span>حفظ السعر الجديد</span>
             }
         </Button>
     </FooterTemplate>

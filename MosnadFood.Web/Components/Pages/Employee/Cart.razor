@@ -5,79 +5,65 @@
 @using MosnadFood.Web.Services.Api
 @using MosnadFood.Web.Services.Employee
 @using MosnadFood.Web.Services.Errors
+@using MosnadFood.Web.Services.Notifications
 @implements IDisposable
 @inject IEmployeeOrderingApiClient OrderingApiClient
 @inject EmployeeCartState CartState
 @inject NavigationManager Navigation
+@inject IServiceProvider ServiceProvider
 
 <PageTitle>السلة وطلب اليوم — مسند فود</PageTitle>
 
-<div class="d-flex flex-column gap-4">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+<div class="mf-dash">
+    <div class="mf-dash__header">
         <div>
-            <h1 class="mf-h2 mb-1">السلة ومراجعة طلب اليوم</h1>
-            <p class="mf-body-sm mb-0">مراجعة الأصناف والأسعار المعتمدة وحفظ المسودة أو تقديم الطلب.</p>
+            <h1 class="mf-dash__title">السلة ومراجعة الطلب</h1>
         </div>
 
         <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="ReloadFromServerAsync" Disabled="@_isLoading">
-            تحديث من الخادم
+            <IconsaxIcon Name="IconsaxIconName.Refresh" />
+            <span>تحديث</span>
         </Button>
     </div>
 
-    @if (!string.IsNullOrWhiteSpace(_successMessage))
+    @if (_error is not null && _isLoading == false && CartState.Session is null)
     {
-        <Alert Variant="AlertVariant.Success"
-               Dismissible="true"
-               OnDismiss="() => _successMessage = null"
-               Title="تم تنفيذ العملية"
-               Description="@_successMessage" />
+        <section class="mf-dash__retry" role="status" aria-live="polite">
+            <p class="mf-body mb-0">@_error.UserMessageAr</p>
+            <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="ReloadFromServerAsync">
+                إعادة المحاولة
+            </Button>
+        </section>
     }
-
-    @if (_error is not null)
+    else if (CartState.HasUnavailableItems || CartState.HasPriceChanges)
     {
-        <Alert Variant="@(_error.IsConcurrencyConflict || _error.IsMenuPriceChanged ? AlertVariant.Warning : AlertVariant.Danger)"
-               Title="@(_error.IsMenuPriceChanged ? "تغيّر سعر أحد الأصناف" : _error.IsConcurrencyConflict ? "تعارض إصدار أو تحديث الطلب" : "تعذّر إتمام الطلب")"
-               Description="@_error.UserMessageAr">
-            <ActionTemplate>
-                @if (_error.IsConcurrencyConflict || _error.IsRetryable)
+        <div class="mf-settlement-notice mf-settlement-notice--warning" role="status">
+            <div>
+                <strong class="d-block">تحديثات في قائمة الطعام</strong>
+                <span>يرجى مراجعة البنود المميزة وتأكيد الأسعار أو إزالة غير المتاح قبل الإرسال.</span>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                @if (CartState.HasPriceChanges)
                 {
-                    <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="ReloadFromServerAsync">
-                        تحديث حالة الطلب
+                    <Button Variant="ButtonVariant.Primary" Size="ComponentSize.Sm" OnClick="() => CartState.AcceptUpdatedMenuPrices()">
+                        اعتماد الأسعار المحدثة
                     </Button>
                 }
-            </ActionTemplate>
-        </Alert>
-    }
-
-    @if (CartState.HasUnavailableItems || CartState.HasPriceChanges)
-    {
-        <Alert Variant="AlertVariant.Warning"
-               Title="يلزم تأكيد تغييرات القائمة قبل الإرسال"
-               Description="لا يعتمد النظام الأسعار المحدثة تلقائياً دون موافقتك. راجع البنود المميزة أدناه.">
-            <ActionTemplate>
-                <div class="d-flex flex-wrap gap-2">
-                    @if (CartState.HasPriceChanges)
-                    {
-                        <Button Variant="ButtonVariant.Primary" Size="ComponentSize.Sm" OnClick="() => CartState.AcceptUpdatedMenuPrices()">
-                            اعتماد الأسعار المحدثة
-                        </Button>
-                    }
-                    @if (CartState.HasUnavailableItems)
-                    {
-                        <Button Variant="ButtonVariant.Danger" Size="ComponentSize.Sm" OnClick="() => CartState.RemoveUnavailableItems()">
-                            إزالة الأصناف غير المتوفرة
-                        </Button>
-                    }
-                </div>
-            </ActionTemplate>
-        </Alert>
+                @if (CartState.HasUnavailableItems)
+                {
+                    <Button Variant="ButtonVariant.Danger" Size="ComponentSize.Sm" OnClick="() => CartState.RemoveUnavailableItems()">
+                        إزالة غير المتاح
+                    </Button>
+                }
+            </div>
+        </div>
     }
 
     @if (_isLoading)
     {
-        <Card Title="جارٍ التحميل...">
+        <section class="mf-dash__panel" aria-label="جارٍ التحميل">
             <Skeleton Variant="SkeletonVariant.Rect" />
-        </Card>
+        </section>
     }
     else if (CartState.Session is { } session)
     {
@@ -89,22 +75,21 @@
             <BudgetCard BasicBudget="@session.BasicBudget.Value"
                         AllowedExcess="@(session.AllowedBudgetExcess ?? 0m)"
                         CurrentTotal="@estimate.EstimatedTotal"
-                        CurrencyCode="@session.CurrencyCode"
-                        Description="قد تختلف المبالغ عن التقدير إذا تغيّرت الأسعار في الخادم." />
+                        CurrencyCode="@session.CurrencyCode" />
         }
 
         @if (serverOrder is not null)
         {
-            <OrderSummary Order="@serverOrder" Title="النسخة المحفوظة حالياً على الخادم" />
+            <OrderSummary Order="@serverOrder" Title="النسخة المحفوظة حاليًا" />
         }
 
         @if (CartState.Lines.Count == 0)
         {
             <EmptyState Title="السلة فارغة"
-                        Description="أضف أصنافاً من قائمة الطعام اليومية لإنشاء طلبك.">
+                        Description="أضف أصنافًا من قائمة الطعام لإنشاء طلبك.">
                 <ActionTemplate>
                     <Button Variant="ButtonVariant.Primary" OnClick="@(() => Navigation.NavigateTo("/employee/menu"))">
-                        الذهاب لقائمة الطعام
+                        تصفح القائمة
                     </Button>
                 </ActionTemplate>
             </EmptyState>
@@ -123,28 +108,26 @@
 
             @if (estimate.ExceedsMaxLimit)
             {
-                <Alert Variant="AlertVariant.Danger"
-                       Title="تجاوز الحد الأقصى المسموح"
-                       Description="إجمالي الطلب يتجاوز الميزانية الأساسية مضافاً إليها الحد الأقصى للزيادة. يرجى تقليل الكميات." />
+                <div class="mf-settlement-notice mf-settlement-notice--warning" role="status">
+                    <span>إجمالي الطلب يتجاوز الحد الأقصى المسموح به؛ يرجى تقليل الكميات للمتابعة.</span>
+                </div>
             }
             else if (estimate.RequiresApproval)
             {
-                <Alert Variant="AlertVariant.Info"
-                       Title="يتطلب اعتماد المسؤول"
-                       Description="@($"الزيادة المقدّرة ({EmployeeStatusFormatting.FormatMoney(estimate.EstimatedEmployeeExcess, session.CurrencyCode)}) ستحيل الطلب لحالة «بانتظار الاعتماد» وتُلزمك بسداد الفارق نقداً عند الاعتماد.")" />
+                <div class="mf-settlement-notice" role="status">
+                    <span>
+                        يتطلب الطلب موافقة المسؤول لوجود زيادة تقديرية
+                        (<strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(estimate.EstimatedEmployeeExcess, session.CurrencyCode)</strong>)
+                        تُدفع نقدًا عند الموافقة.
+                    </span>
+                </div>
             }
 
-            <Card>
+            <section class="mf-dash__panel">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                     @if (IsDraftMode)
                     {
                         <div class="d-flex flex-wrap gap-2">
-                            <Button Variant="ButtonVariant.Outline"
-                                    Disabled="@(_submitGuard.IsSubmitting || !session.CanOrder || CartState.RequiresUserConfirmationBeforeSubmit)"
-                                    OnClick="SaveDraftAsync">
-                                حفظ كمسودة
-                            </Button>
-
                             <Button Variant="ButtonVariant.Primary"
                                     Disabled="@(_submitGuard.IsSubmitting || !session.CanOrder || CartState.RequiresUserConfirmationBeforeSubmit || estimate.ExceedsMaxLimit || CartState.TotalItemCount == 0)"
                                     OnClick="PromptOrSubmitOrderAsync">
@@ -157,6 +140,12 @@
                                 {
                                     <span>@(serverOrder is null || CartState.IsCartDirty ? "حفظ وإرسال الطلب" : "إرسال الطلب")</span>
                                 }
+                            </Button>
+
+                            <Button Variant="ButtonVariant.Outline"
+                                    Disabled="@(_submitGuard.IsSubmitting || !session.CanOrder || CartState.RequiresUserConfirmationBeforeSubmit)"
+                                    OnClick="SaveDraftAsync">
+                                حفظ كمسودة
                             </Button>
                         </div>
                     }
@@ -182,18 +171,18 @@
                         <Button Variant="ButtonVariant.Danger"
                                 Disabled="@_submitGuard.IsSubmitting"
                                 OnClick="() => _confirmCancelOpen = true">
-                            إلغاء طلب اليوم
+                            إلغاء الطلب
                         </Button>
                     }
                 </div>
-            </Card>
+            </section>
         }
     }
 </div>
 
 <AlertDialog Open="@_confirmExcessOpen"
              Title="تأكيد إرسال طلب يتجاوز الميزانية"
-             Description="يتجاوز هذا الطلب الميزانية الأساسية وسينتقل لحالة «بانتظار اعتماد المسؤول»، مع التزامك بسداد مبلغ الزيادة نقداً عند التأكيد. هل تريد المتابعة؟"
+             Description="يتجاوز هذا الطلب الميزانية الأساسية وسينتقل لحالة «بانتظار الموافقة»، مع التزامك بسداد مبلغ الزيادة نقدًا عند التأكيد. هل تريد المتابعة؟"
              ConfirmText="إرسال للمراجعة"
              ConfirmVariant="ButtonVariant.Primary"
              IsSubmitting="@_submitGuard.IsSubmitting"
@@ -202,7 +191,7 @@
 
 <AlertDialog Open="@_confirmCancelOpen"
              Title="تأكيد إلغاء طلب اليوم"
-             Description="سيتم إلغاء طلبك لليوم. يمكنك إعادة تعديله وإرساله مجدداً طالما نافذة الطلب ما زالت مفتوحة."
+             Description="سيتم إلغاء طلبك لليوم. يمكنك إعادة تعديله وإرساله مجددًا طالما نافذة الطلب مفتوحة."
              ConfirmText="إلغاء الطلب"
              ConfirmVariant="ButtonVariant.Danger"
              IsSubmitting="@_submitGuard.IsSubmitting"
@@ -213,9 +202,10 @@
     private readonly AsyncSubmitGuard _submitGuard = new();
     private bool _isLoading = true;
     private ApiError? _error;
-    private string? _successMessage;
     private bool _confirmExcessOpen;
     private bool _confirmCancelOpen;
+
+    private ISnackbarService? Snackbar => ServiceProvider.GetService(typeof(ISnackbarService)) as ISnackbarService;
 
     private bool IsDraftMode =>
         CartState.TodayOrder is null ||
@@ -245,6 +235,10 @@
             if (sessionResult.IsFailure || sessionResult.Value is null)
             {
                 _error = sessionResult.Error;
+                if (_error is not null)
+                {
+                    Snackbar?.ShowError(_error, new SnackbarOptions(DeduplicationKey: $"emp-cart-load-{_error.ErrorCode}"));
+                }
                 return;
             }
 
@@ -255,6 +249,10 @@
                 if (todayResult.IsFailure)
                 {
                     _error = todayResult.Error;
+                    if (_error is not null)
+                    {
+                        Snackbar?.ShowError(_error, new SnackbarOptions(DeduplicationKey: $"emp-cart-today-{_error.ErrorCode}"));
+                    }
                     return;
                 }
                 todayOrder = todayResult.Value;
@@ -272,7 +270,6 @@
     private Task SaveDraftAsync() => _submitGuard.TryExecuteAsync(async () =>
     {
         _error = null;
-        _successMessage = null;
 
         var rowVersion = CartState.TodayOrder?.Order?.RowVersion;
         var upsertRes = await OrderingApiClient.UpsertMyTodayAsync(
@@ -285,7 +282,7 @@
         }
 
         await RefreshMyTodayAfterMutationAsync(upsertRes.Value);
-        _successMessage = "تم حفظ المسودة بنجاح.";
+        Snackbar?.ShowSuccess("تم حفظ المسودة بنجاح");
     });
 
     private async Task PromptOrSubmitOrderAsync()
@@ -308,7 +305,6 @@
     private Task ExecuteDraftSubmitAsync() => _submitGuard.TryExecuteAsync(async () =>
     {
         _error = null;
-        _successMessage = null;
 
         var currentOrder = CartState.TodayOrder?.Order;
         var rowVersion = currentOrder?.RowVersion;
@@ -329,7 +325,8 @@
 
         if (string.IsNullOrWhiteSpace(rowVersion))
         {
-            _error = ArabicApiErrorMapper.FromInvalidPayload();
+            var payloadErr = ArabicApiErrorMapper.FromInvalidPayload();
+            Snackbar?.ShowError(payloadErr);
             return;
         }
 
@@ -341,20 +338,20 @@
         }
 
         await RefreshMyTodayAfterMutationAsync(submitRes.Value);
-        _successMessage = submitRes.Value.Status == OrderStatus.Confirmed
-            ? "تم إرسال الطلب وتأكيده بنجاح."
-            : "تم إرسال الطلب وبانتظار اعتماد المسؤول لتجاوز الميزانية.";
+        var message = submitRes.Value.Status == OrderStatus.Confirmed
+            ? "تم إرسال الطلب وتأكيده بنجاح"
+            : "تم إرسال الطلب وبانتظار موافقة المسؤول";
+        Snackbar?.ShowSuccess(message);
     });
 
     private Task ReviseAndSubmitAsync() => _submitGuard.TryExecuteAsync(async () =>
     {
         _error = null;
-        _successMessage = null;
 
         var rowVersion = CartState.TodayOrder?.Order?.RowVersion;
         if (string.IsNullOrWhiteSpace(rowVersion))
         {
-            _error = ArabicApiErrorMapper.FromInvalidPayload();
+            Snackbar?.ShowError(ArabicApiErrorMapper.FromInvalidPayload());
             return;
         }
 
@@ -368,14 +365,13 @@
         }
 
         await RefreshMyTodayAfterMutationAsync(reviseRes.Value);
-        _successMessage = $"تم تحديث وإرسال المراجعة #{reviseRes.Value.OrderRevision} بنجاح.";
+        Snackbar?.ShowSuccess($"تم تحديث الطلب (المراجعة #{reviseRes.Value.OrderRevision}) بنجاح");
     });
 
     private Task ConfirmCancelAsync() => _submitGuard.TryExecuteAsync(async () =>
     {
         _confirmCancelOpen = false;
         _error = null;
-        _successMessage = null;
 
         var rowVersion = CartState.TodayOrder?.Order?.RowVersion;
         if (string.IsNullOrWhiteSpace(rowVersion))
@@ -391,12 +387,14 @@
         }
 
         await RefreshMyTodayAfterMutationAsync(cancelRes.Value);
-        _successMessage = "تم إلغاء طلب اليوم بنجاح.";
+        Snackbar?.ShowSuccess("تم إلغاء طلب اليوم");
     });
 
     private async Task HandleMutationFailureAsync(ApiError error)
     {
         _error = error;
+        Snackbar?.ShowError(error, new SnackbarOptions(DeduplicationKey: $"emp-cart-err-{error.ErrorCode}"));
+
         if (error.IsMenuPriceChanged)
         {
             var menuRes = await OrderingApiClient.GetActiveMenuAsync();

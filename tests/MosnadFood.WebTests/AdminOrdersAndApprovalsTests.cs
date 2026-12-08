@@ -124,13 +124,22 @@ public sealed class AdminOrdersAndApprovalsTests : IClassFixture<WebApplicationF
         var fakeApprovalsClient = new FakeApprovalsClient(CreatePendingOrder(25, isSelfApproval: true, DailySessionStatus.Closed));
 
         var sessionsHtml = await RenderAsync<Sessions>(fakeOrdersClient, fakeApprovalsClient);
+        Assert.Contains("الجلسات والطلبات", sessionsHtml, StringComparison.Ordinal);
         Assert.Contains("مطعم الشرق", sessionsHtml, StringComparison.Ordinal);
-        Assert.Contains("22,000 YER", sessionsHtml, StringComparison.Ordinal);
+        Assert.Contains("22,000 ر.ي", sessionsHtml, StringComparison.Ordinal);
+        Assert.Contains("طلبات الموظفين", sessionsHtml, StringComparison.Ordinal);
+        Assert.Contains("التصدير والتسوية", sessionsHtml, StringComparison.Ordinal);
+        Assert.Contains("طلبات الموافقة", sessionsHtml, StringComparison.Ordinal);
+        Assert.Contains("المبالغ المستحقة", sessionsHtml, StringComparison.Ordinal);
+        Assert.Contains("mf-tabs", sessionsHtml, StringComparison.Ordinal);
+        Assert.DoesNotContain("YER", sessionsHtml, StringComparison.Ordinal);
+        Assert.DoesNotContain("mf-alert", sessionsHtml, StringComparison.Ordinal);
+        Assert.DoesNotContain("#1", sessionsHtml, StringComparison.Ordinal);
 
         var approvalsHtml = await RenderAsync<Approvals>(fakeOrdersClient, fakeApprovalsClient);
         Assert.Contains("موافقة ذاتية", approvalsHtml, StringComparison.Ordinal);
         Assert.Contains("جلسة مغلقة (بعد وقت الإغلاق)", approvalsHtml, StringComparison.Ordinal);
-        Assert.Contains("اعتماد الطلب", approvalsHtml, StringComparison.Ordinal);
+        Assert.Contains("الموافقة على الطلب", approvalsHtml, StringComparison.Ordinal);
 
         var ticketStore = _webFactory.Services.GetRequiredService<IServerAuthTicketStore>();
 

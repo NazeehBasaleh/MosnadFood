@@ -8,239 +8,310 @@
 @using MosnadFood.Web.Services.Admin
 @using MosnadFood.Web.Services.Employee
 @using MosnadFood.Web.Services.Errors
+@using MosnadFood.Web.Services.Notifications
+@implements IDisposable
 @inject IAdminDailyOrdersApiClient DailyOrdersClient
 @inject NavigationManager Navigation
+@inject IServiceProvider ServiceProvider
 
-<PageTitle>الطلبات اليومية والجلسات — مسند فود</PageTitle>
+<PageTitle>الجلسات والطلبات — مسند فود</PageTitle>
 
-<div class="d-flex flex-column gap-4">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+<div class="mf-dash">
+    <div class="mf-dash__header">
         <div>
-            <h1 class="mf-h2 mb-1">الطلبات اليومية والجلسات</h1>
-            <p class="mf-body-sm mb-0">متابعة ملخص الجلسات اليومية واستعراض طلبات الموظفين والتفاصيل المالية.</p>
+            <h1 class="mf-dash__title">الجلسات والطلبات</h1>
         </div>
 
-        <div class="d-flex flex-wrap gap-2">
-            @if (_selectedSession is not null)
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            @if (ResolvePrimarySessionAction(_selectedSession) is { } primaryAction)
             {
                 <Button Variant="ButtonVariant.Primary"
-                        OnClick="@(() => _activeTab = SessionsTab.Settlement)">
-                    تصدير المطعم وإتمام الجلسة
-                </Button>
-                <Button Variant="ButtonVariant.Soft"
-                        OnClick="@(() => Navigation.NavigateTo($"/admin/sessions/{_selectedSession.Id}/settlement"))">
-                    فتح شاشة التسوية المستقلة
+                        Size="ComponentSize.Sm"
+                        OnClick="@(() => ExecutePrimaryAction(primaryAction))">
+                    @primaryAction.LabelAr
                 </Button>
             }
-            <Button Variant="ButtonVariant.Soft" OnClick="@(() => Navigation.NavigateTo("/admin/approvals"))">
-                طلبات الاعتماد المعلقة
-            </Button>
-            <Button Variant="ButtonVariant.Outline" Disabled="@_loading" OnClick="RefreshAllAsync">
-                تحديث
+
+            <Button Variant="ButtonVariant.Outline"
+                    Size="ComponentSize.Sm"
+                    Disabled="@(_loading || _loadingSessions)"
+                    OnClick="RefreshAllAsync">
+                <IconsaxIcon Name="IconsaxIconName.Refresh" />
+                <span>تحديث</span>
             </Button>
         </div>
-    </div>
-
-    <div class="d-flex flex-wrap gap-2" role="tablist" aria-label="تبويبات الجلسة اليومية">
-        <button type="button"
-                role="tab"
-                aria-selected="@(_activeTab == SessionsTab.Orders ? "true" : "false")"
-                class="@($"mf-pill {(_activeTab == SessionsTab.Orders ? "is-active" : null)}")"
-                @onclick="() => _activeTab = SessionsTab.Orders">
-            طلبات الموظفين
-        </button>
-
-        <button type="button"
-                role="tab"
-                aria-selected="@(_activeTab == SessionsTab.Settlement ? "true" : "false")"
-                class="@($"mf-pill {(_activeTab == SessionsTab.Settlement ? "is-active" : null)}")"
-                @onclick="() => _activeTab = SessionsTab.Settlement">
-            تصدير المطعم وإتمام الجلسة
-        </button>
     </div>
 
     @if (_error is not null)
     {
-        <Alert Variant="AlertVariant.Danger"
-               Title="تعذّر تحميل البيانات"
-               Description="@_error.UserMessageAr" />
+        <section class="mf-dash__retry" role="status" aria-live="polite">
+            <p class="mf-body mb-0">@_error.UserMessageAr</p>
+            <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="RefreshAllAsync">
+                إعادة المحاولة
+            </Button>
+        </section>
     }
+    else
+    {
+        <div class="mf-sessions__bar">
+            <div class="mf-sessions__selector">
+                <Select TValue="string"
+                        Id="admin-session-picker"
+                        aria-label="اختيار الجلسة اليومية"
+                        Disabled="@_loadingSessions"
+                        Value="@_selectedSessionIdText"
+                        ValueChanged="OnSelectedSessionChangedAsync">
+                    <option value="">جميع الجلسات</option>
+                    @foreach (var s in _sessions)
+                    {
+                        var meta = AdminOrderFormatting.DescribeDailySessionStatus(s.Status);
+                        <option value="@s.Id">
+                            @($"{s.BusinessDate:yyyy-MM-dd} — {s.RestaurantName} ({meta.LabelAr})")
+                        </option>
+                    }
+                </Select>
+            </div>
 
-    <Card Title="ملخص الجلسة اليومية"
-          Description="اختر جلسة لعرض ملخصها المالي وحالة طلباتها">
-        <ChildContent>
-            <div class="d-flex flex-column gap-3">
-                <div class="row g-3 align-items-end">
-                    <div class="col-12 col-md-5">
-                        <Select TValue="string"
-                                Id="admin-session-picker"
-                                Label="الجلسة اليومية"
-                                Disabled="@_loadingSessions"
-                                Value="@_selectedSessionIdText"
-                                ValueChanged="OnSelectedSessionChangedAsync">
-                            <option value="">جميع الجلسات (بدون تحديد جلسة)</option>
-                            @foreach (var s in _sessions)
-                            {
-                                var meta = AdminOrderFormatting.DescribeDailySessionStatus(s.Status);
-                                <option value="@s.Id">
-                                    @($"{s.BusinessDate:yyyy-MM-dd} — {s.RestaurantName} ({meta.LabelAr})")
-                                </option>
-                            }
-                        </Select>
-                    </div>
+            @if (_loadingDetail)
+            {
+                <Skeleton Variant="SkeletonVariant.Text" Width="180px" />
+            }
+            else if (_selectedSession is { } detail)
+            {
+                var sMeta = AdminOrderFormatting.DescribeDailySessionStatus(detail.Status);
+                <div class="mf-sessions__session-meta">
+                    <span class="mf-dash__meta-item">
+                        <IconsaxIcon Name="IconsaxIconName.Reserve" />
+                        <strong style="color: var(--mf-text-primary);">@detail.RestaurantName</strong>
+                    </span>
+                    <span dir="ltr">@detail.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                    <Badge Variant="@sMeta.Badge">@sMeta.LabelAr</Badge>
+                </div>
+            }
+        </div>
 
-                    <div class="col-6 col-md-3">
-                        <Input Id="session-from-date" Label="من تاريخ" Type="date" @bind-Value="_sessionFromDate" />
-                    </div>
-                    <div class="col-6 col-md-3">
-                        <Input Id="session-to-date" Label="إلى تاريخ" Type="date" @bind-Value="_sessionToDate" />
-                    </div>
-                    <div class="col-12 col-md-1">
-                        <Button Variant="ButtonVariant.Outline" Block="true" OnClick="LoadSessionsAndOrdersAsync">تصفية</Button>
-                    </div>
+        @if (_selectedSession is { } summary)
+        {
+            <div class="mf-dash__stats-grid" aria-label="ملخص الجلسة">
+                <div class="mf-dash__stat">
+                    <span class="mf-dash__stat-label">الطلبات المؤكدة</span>
+                    <strong class="mf-dash__stat-value">@summary.ConfirmedOrdersCount</strong>
                 </div>
 
-                @if (_loadingDetail)
+                <div class="mf-dash__stat">
+                    <span class="mf-dash__stat-label">طلبات الموافقة</span>
+                    <strong class="@(summary.PendingApprovalOrdersCount > 0 ? "mf-dash__stat-value mf-dash__stat-value--warning" : "mf-dash__stat-value")">
+                        @summary.PendingApprovalOrdersCount
+                    </strong>
+                </div>
+
+                <div class="mf-dash__stat">
+                    <span class="mf-dash__stat-label">إجمالي الوجبات</span>
+                    <strong class="mf-dash__stat-value" dir="ltr">@FormatCurrency(summary.TotalMealCost)</strong>
+                    <span class="mf-dash__stat-hint">حصة الشركة: <bdi dir="ltr">@FormatCurrency(summary.TotalCompanyFoodShare)</bdi></span>
+                </div>
+
+                <div class="mf-dash__stat">
+                    <span class="mf-dash__stat-label">المبالغ المستحقة</span>
+                    <strong class="@(summary.TotalOutstandingExcess > 0m ? "mf-dash__stat-value mf-dash__stat-value--danger" : "mf-dash__stat-value")" dir="ltr">
+                        @FormatCurrency(summary.TotalOutstandingExcess)
+                    </strong>
+                    @if (summary.TotalEmployeeExcess > 0m)
+                    {
+                        <span class="mf-dash__stat-hint">
+                            المحصّل: <bdi dir="ltr">@FormatCurrency(summary.TotalCollectedExcess)</bdi> من <bdi dir="ltr">@FormatCurrency(summary.TotalEmployeeExcess)</bdi>
+                        </span>
+                    }
+                    else if (summary.Status == DailySessionStatus.Completed)
+                    {
+                        <span class="mf-dash__stat-hint">
+                            الإجمالي النهائي: <bdi dir="ltr">@FormatNullableCurrency(summary.GrandTotal)</bdi>
+                        </span>
+                    }
+                </div>
+            </div>
+        }
+
+        <div class="mf-tabs" role="tablist" aria-label="أقسام الجلسات والطلبات">
+            <button type="button"
+                    role="tab"
+                    id="tab-orders"
+                    aria-selected="@(_activeTab == SessionsTab.Orders ? "true" : "false")"
+                    aria-controls="panel-orders"
+                    class="mf-tabs__tab @(_activeTab == SessionsTab.Orders ? "is-active" : null)"
+                    @onclick="() => _activeTab = SessionsTab.Orders">
+                <span>طلبات الموظفين</span>
+                @if (_ordersPaged is not null)
                 {
-                    <Skeleton Variant="SkeletonVariant.Rect" />
+                    <span class="mf-tabs__count">@_ordersPaged.TotalCount</span>
                 }
-                else if (_selectedSession is { } detail)
-                {
-                    var sMeta = AdminOrderFormatting.DescribeDailySessionStatus(detail.Status);
-                    <Separator />
-                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                        <div class="d-flex align-items-center gap-2">
-                            <strong>@detail.RestaurantName</strong>
-                            <span class="mf-body-sm" dir="ltr">@detail.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
-                        </div>
-                        <Badge Variant="@sMeta.Badge">@sMeta.LabelAr</Badge>
-                    </div>
+            </button>
 
-                    <div class="row g-3">
-                        <div class="col-6 col-md-3">
-                            <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
-                                <div class="mf-body-sm">الطلبات المؤكدة</div>
-                                <strong class="mf-h4">@detail.ConfirmedOrdersCount</strong>
-                            </div>
-                        </div>
-                        <div class="col-6 col-md-3">
-                            <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
-                                <div class="mf-body-sm">بانتظار الاعتماد</div>
-                                <strong class="mf-h4">@detail.PendingApprovalOrdersCount</strong>
-                            </div>
-                        </div>
-                        <div class="col-6 col-md-3">
-                            <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
-                                <div class="mf-body-sm">إجمالي الوجبات</div>
-                                <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(detail.TotalMealCost)</strong>
-                            </div>
-                        </div>
-                        <div class="col-6 col-md-3">
-                            <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
-                                <div class="mf-body-sm">زيادة غير محصّلة</div>
-                                <strong class="mf-h4" dir="ltr">@EmployeeStatusFormatting.FormatMoney(detail.TotalOutstandingExcess)</strong>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="d-flex flex-wrap gap-3 mf-body-sm">
-                        <span>حصة الشركة: <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(detail.TotalCompanyFoodShare)</strong></span>
-                        <span>إجمالي زيادة الموظفين: <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(detail.TotalEmployeeExcess)</strong></span>
-                        <span>المحصّل: <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(detail.TotalCollectedExcess)</strong></span>
-                    </div>
-                }
-            </div>
-        </ChildContent>
-    </Card>
-
-    @if (_activeTab == SessionsTab.Orders)
-    {
-    <Card Title="تصفية طلبات الموظفين">
-        <div class="row g-3 align-items-end">
-            <div class="col-12 col-lg-4">
-                <SearchField Label="بحث في الصفحة المعروضة"
-                             Placeholder="ابحث باسم الموظف..."
-                             Disabled="@_loading"
-                             @bind-Value="_localEmployeeSearch" />
-            </div>
-
-            <div class="col-6 col-md-4 col-lg-2">
-                <Select TValue="string"
-                        Id="orders-filter-status"
-                        Label="حالة الطلب"
-                        Value="@_orderStatusFilter"
-                        ValueChanged="OnOrderStatusChangedAsync">
-                    <option value="">الكل</option>
-                    <option value="@OrderStatus.Confirmed">مؤكد</option>
-                    <option value="@OrderStatus.PendingApproval">بانتظار الاعتماد</option>
-                    <option value="@OrderStatus.Draft">مسودة</option>
-                    <option value="@OrderStatus.Rejected">مرفوض</option>
-                    <option value="@OrderStatus.Cancelled">ملغي</option>
-                </Select>
-            </div>
-
-            <div class="col-6 col-md-4 col-lg-3">
-                <Select TValue="string"
-                        Id="orders-filter-excess"
-                        Label="حالة التحصيل"
-                        Value="@_excessStatusFilter"
-                        ValueChanged="OnExcessStatusChangedAsync">
-                    <option value="">الكل</option>
-                    <option value="@ExcessPaymentStatus.Unpaid">بانتظار التحصيل</option>
-                    <option value="@ExcessPaymentStatus.Paid">تم التحصيل</option>
-                    <option value="@ExcessPaymentStatus.NotRequired">بدون زيادة</option>
-                </Select>
-            </div>
-
-            <div class="col-12 col-md-4 col-lg-3 d-flex align-items-center justify-content-between gap-2">
-                <Checkbox Id="orders-filter-approval-only"
-                          Label="المتجاوزة فقط"
-                          Value="@_requiresApprovalOnly"
-                          ValueChanged="OnRequiresApprovalChangedAsync" />
-
-                <Button Variant="ButtonVariant.Primary" Size="ComponentSize.Sm" OnClick="LoadOrdersAsync">
-                    عرض
-                </Button>
-            </div>
+            <button type="button"
+                    role="tab"
+                    id="tab-settlement"
+                    aria-selected="@(_activeTab == SessionsTab.Settlement ? "true" : "false")"
+                    aria-controls="panel-settlement"
+                    class="mf-tabs__tab @(_activeTab == SessionsTab.Settlement ? "is-active" : null)"
+                    @onclick="() => _activeTab = SessionsTab.Settlement">
+                <span>التصدير والتسوية</span>
+            </button>
         </div>
-    </Card>
 
-    <Card FlushBody="true"
-          Title="قائمة الطلبات"
-          Description="@(_ordersPaged is null ? "جاري التحميل..." : $"الإجمالي المطابق: {_ordersPaged.TotalCount}")">
-        <ChildContent>
-            <div class="p-3 p-md-4">
+        @if (_activeTab == SessionsTab.Orders)
+        {
+            <div id="panel-orders" role="tabpanel" aria-labelledby="tab-orders" class="d-flex flex-column gap-3">
+                <div class="mf-sessions__toolbar">
+                    <div class="mf-sessions__filters">
+                        <div class="mf-sessions__search">
+                            <SearchField Placeholder="@SearchPlaceholderText"
+                                         ClearLabel="مسح البحث"
+                                         Disabled="@_loading"
+                                         Value="@_searchInput"
+                                         ValueChanged="OnSearchInputChangedAsync" />
+                        </div>
+
+                        <div class="mf-sessions__status-select">
+                            <Select TValue="string"
+                                    Id="orders-filter-status"
+                                    aria-label="تصفية حسب حالة الطلب"
+                                    Value="@_orderStatusFilter"
+                                    ValueChanged="OnOrderStatusChangedAsync">
+                                <option value="">كل الحالات</option>
+                                <option value="@OrderStatus.Confirmed">مؤكد</option>
+                                <option value="@OrderStatus.PendingApproval">بانتظار الموافقة</option>
+                                <option value="@OrderStatus.Draft">مسودة</option>
+                                <option value="@OrderStatus.Rejected">مرفوض</option>
+                                <option value="@OrderStatus.Cancelled">ملغي</option>
+                            </Select>
+                        </div>
+
+                        <div class="mf-sessions__popover-anchor">
+                            <Button Variant="@(ActiveAdvancedFilterCount > 0 ? ButtonVariant.Soft : ButtonVariant.Outline)"
+                                    Size="ComponentSize.Md"
+                                    aria-expanded="@(_filtersOpen ? "true" : "false")"
+                                    OnClick="ToggleFiltersPopover">
+                                <IconsaxIcon Name="IconsaxIconName.Filter" />
+                                <span>تصفية</span>
+                                @if (ActiveAdvancedFilterCount > 0)
+                                {
+                                    <Badge Variant="BadgeVariant.Primary">@ActiveAdvancedFilterCount</Badge>
+                                }
+                            </Button>
+
+                            @if (_filtersOpen)
+                            {
+                                <div class="mf-filter-backdrop" @onclick="CloseFiltersPopover" aria-hidden="true"></div>
+                                <div class="mf-filter-popover" role="dialog" aria-label="خيارات التصفية المتقدمة">
+                                    <div class="mf-filter-popover__head">
+                                        <h2 class="mf-filter-popover__title">عوامل التصفية</h2>
+                                        <IconButton Variant="ButtonVariant.Ghost"
+                                                    Size="ComponentSize.Sm"
+                                                    AriaLabel="إغلاق التصفية"
+                                                    OnClick="CloseFiltersPopover">
+                                            <IconsaxIcon Name="IconsaxIconName.Close" />
+                                        </IconButton>
+                                    </div>
+
+                                    <Select TValue="string"
+                                            Id="orders-filter-excess"
+                                            Label="حالة التحصيل"
+                                            Value="@_excessStatusFilter"
+                                            ValueChanged="OnExcessStatusChangedAsync">
+                                        <option value="">الكل</option>
+                                        <option value="@ExcessPaymentStatus.Unpaid">بانتظار التحصيل</option>
+                                        <option value="@ExcessPaymentStatus.Paid">تم التحصيل</option>
+                                        <option value="@ExcessPaymentStatus.NotRequired">بدون زيادة</option>
+                                    </Select>
+
+                                    <Checkbox Id="orders-filter-approval-only"
+                                              Label="طلبات الموافقة فقط"
+                                              Value="@_requiresApprovalOnly"
+                                              ValueChanged="OnRequiresApprovalChangedAsync" />
+
+                                    <Separator />
+
+                                    <div class="row g-2">
+                                        <div class="col-6">
+                                            <Input Id="session-from-date"
+                                                   Label="من تاريخ"
+                                                   Type="date"
+                                                   Value="@_sessionFromDate"
+                                                   ValueChanged="OnFromDateChangedAsync" />
+                                        </div>
+                                        <div class="col-6">
+                                            <Input Id="session-to-date"
+                                                   Label="إلى تاريخ"
+                                                   Type="date"
+                                                   Value="@_sessionToDate"
+                                                   ValueChanged="OnToDateChangedAsync" />
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+
+                        @if (HasAnyActiveFilter)
+                        {
+                            <Button Variant="ButtonVariant.Ghost"
+                                    Size="ComponentSize.Sm"
+                                    OnClick="ResetAllFiltersAsync">
+                                إعادة ضبط
+                            </Button>
+                        }
+                    </div>
+
+                    @if (_ordersPaged is not null)
+                    {
+                        <span class="mf-sessions__count">
+                            @if (!string.IsNullOrWhiteSpace(_debouncedEmployeeSearch) && _ordersPaged.TotalPages > 1)
+                            {
+                                <text>تصفية ضمن الصفحة الحالية (@FilteredVisibleOrders?.Count من @_ordersPaged.Items.Count · إجمالي النتائج: @_ordersPaged.TotalCount)</text>
+                            }
+                            else if (!string.IsNullOrWhiteSpace(_debouncedEmployeeSearch))
+                            {
+                                <text>@FilteredVisibleOrders?.Count من أصل @_ordersPaged.TotalCount</text>
+                            }
+                            else
+                            {
+                                <text>الإجمالي: @_ordersPaged.TotalCount</text>
+                            }
+                        </span>
+                    }
+                </div>
+
                 <DataTable TItem="OrderSummaryDto"
                            Items="@FilteredVisibleOrders"
                            IsLoading="@_loading"
                            AriaLabel="جدول طلبات الموظفين"
                            EmptyTitle="لا توجد طلبات مطابقة"
-                           EmptyDescription="جرّب تغيير الجلسة أو عوامل التصفية المختارة.">
+                           EmptyDescription="جرّب تعديل الجلسة أو مسح عوامل التصفية.">
                     <HeaderTemplate>
                         <th>الموظف</th>
-                        <th>التاريخ</th>
-                        <th>المراجعة</th>
+                        @if (_selectedSession is null)
+                        {
+                            <th>التاريخ</th>
+                        }
                         <th>الإجمالي</th>
-                        <th>حصة الشركة / الزيادة</th>
+                        <th>حصة الشركة</th>
+                        <th>المبلغ على الموظف</th>
                         <th>الحالة</th>
-                        <th class="text-end">التفاصيل</th>
+                        <th class="text-end">الإجراء</th>
                     </HeaderTemplate>
                     <RowTemplate Context="ord">
                         @{
-                            var st = EmployeeStatusFormatting.DescribeOrderStatus(ord.Status);
+                            var st = DescribeOrderStatusLabel(ord.Status);
                         }
                         <td><span class="fw-semibold">@ord.EmployeeFullNameSnapshot</span></td>
-                        <td dir="ltr">@ord.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
-                        <td>#@ord.OrderRevision</td>
-                        <td dir="ltr"><strong>@EmployeeStatusFormatting.FormatMoney(ord.OrderTotal)</strong></td>
+                        @if (_selectedSession is null)
+                        {
+                            <td dir="ltr">@ord.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                        }
+                        <td dir="ltr"><strong>@FormatCurrency(ord.OrderTotal)</strong></td>
+                        <td dir="ltr">@FormatCurrency(ord.CompanyShare)</td>
+                        <td dir="ltr">@FormatCurrency(ord.EmployeeShare)</td>
                         <td>
-                            <div class="d-flex flex-column mf-body-sm" dir="ltr">
-                                <span>شركة: @EmployeeStatusFormatting.FormatMoney(ord.CompanyShare)</span>
-                                <span>موظف: @EmployeeStatusFormatting.FormatMoney(ord.EmployeeShare)</span>
-                            </div>
-                        </td>
-                        <td>
-                            <div class="d-flex flex-wrap gap-1">
+                            <div class="d-flex flex-wrap align-items-center gap-1">
                                 <Badge Variant="@st.Badge">@st.LabelAr</Badge>
                                 @if (ord.ExcessPaymentStatus.HasValue && ord.EmployeeShare > 0m)
                                 {
@@ -250,16 +321,17 @@
                             </div>
                         </td>
                         <td class="text-end">
-                            <Button Variant="ButtonVariant.Outline"
+                            <Button Variant="ButtonVariant.Ghost"
                                     Size="ComponentSize.Sm"
                                     OnClick="@(() => Navigation.NavigateTo($"/admin/orders/{ord.Id}"))">
-                                التفاصيل
+                                <span>التفاصيل</span>
+                                <IconsaxIcon Name="IconsaxIconName.ArrowLeft2" />
                             </Button>
                         </td>
                     </RowTemplate>
                 </DataTable>
 
-                @if (_ordersPaged is not null)
+                @if (_ordersPaged is { TotalPages: > 1 })
                 {
                     <Pagination Page="@_ordersPaged.Page"
                                 PageSize="@_ordersPaged.PageSize"
@@ -269,19 +341,23 @@
                                 OnPageChanged="ChangePageAsync" />
                 }
             </div>
-        </ChildContent>
-    </Card>
-    }
-    else if (_selectedSession is null)
-    {
-        <EmptyState Title="اختر جلسة يومية أولاً"
-                    Description="حدّد جلسة من القائمة أعلاه لعرض معاينة طلب المطعم وإتمام التسوية المالية." />
-    }
-    else
-    {
-        <SessionSettlementPanel Session="@_selectedSession"
-                                OnSessionUpdated="HandleSessionUpdated"
-                                OnRefreshRequested="RefreshAllAsync" />
+        }
+        else
+        {
+            <div id="panel-settlement" role="tabpanel" aria-labelledby="tab-settlement">
+                @if (_selectedSession is null)
+                {
+                    <EmptyState Title="اختر جلسة يومية"
+                                Description="حدّد جلسة من القائمة أعلاه لاستعراض طلب المطعم وإتمام التسوية." />
+                }
+                else
+                {
+                    <SessionSettlementPanel Session="@_selectedSession"
+                                            OnSessionUpdated="HandleSessionUpdated"
+                                            OnRefreshRequested="RefreshAllAsync" />
+                }
+            </div>
+        }
     }
 </div>
 
@@ -296,24 +372,51 @@
     private bool _loading = true;
     private bool _loadingSessions = true;
     private bool _loadingDetail;
+    private bool _filtersOpen;
     private ApiError? _error;
 
     private string? _selectedSessionIdText;
     private string? _sessionFromDate;
     private string? _sessionToDate;
-    private string? _localEmployeeSearch;
+    private string? _searchInput;
+    private string? _debouncedEmployeeSearch;
     private string? _orderStatusFilter;
     private string? _excessStatusFilter;
     private bool _requiresApprovalOnly;
     private int _page = 1;
+    private CancellationTokenSource? _searchDebounceCts;
+
+    private ISnackbarService? Snackbar => ServiceProvider.GetService(typeof(ISnackbarService)) as ISnackbarService;
+
+    private string SearchPlaceholderText => _ordersPaged is { TotalPages: > 1 }
+        ? "تصفية بالاسم في هذه الصفحة..."
+        : "ابحث باسم الموظف...";
+
+    private int ActiveAdvancedFilterCount =>
+        (!string.IsNullOrWhiteSpace(_excessStatusFilter) ? 1 : 0) +
+        (_requiresApprovalOnly ? 1 : 0) +
+        (!string.IsNullOrWhiteSpace(_sessionFromDate) || !string.IsNullOrWhiteSpace(_sessionToDate) ? 1 : 0);
+
+    private bool HasAnyActiveFilter =>
+        ActiveAdvancedFilterCount > 0 ||
+        !string.IsNullOrWhiteSpace(_orderStatusFilter) ||
+        !string.IsNullOrWhiteSpace(_searchInput);
 
     private IReadOnlyList<OrderSummaryDto>? FilteredVisibleOrders
     {
         get
         {
-            if (_ordersPaged is null) return null;
-            if (string.IsNullOrWhiteSpace(_localEmployeeSearch)) return _ordersPaged.Items;
-            var term = _localEmployeeSearch.Trim();
+            if (_ordersPaged is null)
+            {
+                return null;
+            }
+
+            if (string.IsNullOrWhiteSpace(_debouncedEmployeeSearch))
+            {
+                return _ordersPaged.Items;
+            }
+
+            var term = _debouncedEmployeeSearch.Trim();
             return _ordersPaged.Items
                 .Where(o => o.EmployeeFullNameSnapshot.Contains(term, StringComparison.OrdinalIgnoreCase))
                 .ToList();
@@ -338,6 +441,10 @@
             if (sessionsRes.IsFailure || sessionsRes.Value is null)
             {
                 _error = sessionsRes.Error;
+                if (_error is not null)
+                {
+                    Snackbar?.ShowError(_error, new SnackbarOptions(DeduplicationKey: $"sessions-load-{_error.ErrorCode}"));
+                }
                 return;
             }
 
@@ -345,6 +452,13 @@
             if (string.IsNullOrEmpty(_selectedSessionIdText) && _sessions.Count > 0)
             {
                 _selectedSessionIdText = _sessions[0].Id.ToString(CultureInfo.InvariantCulture);
+            }
+            else if (!string.IsNullOrEmpty(_selectedSessionIdText) &&
+                     !_sessions.Any(s => s.Id.ToString(CultureInfo.InvariantCulture) == _selectedSessionIdText))
+            {
+                _selectedSessionIdText = _sessions.Count > 0
+                    ? _sessions[0].Id.ToString(CultureInfo.InvariantCulture)
+                    : string.Empty;
             }
         }
         finally
@@ -380,6 +494,10 @@
             {
                 _selectedSession = res.Value;
             }
+            else if (res.Error is not null)
+            {
+                Snackbar?.ShowError(res.Error, new SnackbarOptions(DeduplicationKey: $"session-detail-{id}-{res.Error.ErrorCode}"));
+            }
         }
         finally
         {
@@ -409,6 +527,10 @@
             if (res.IsFailure || res.Value is null)
             {
                 _error = res.Error;
+                if (_error is not null)
+                {
+                    Snackbar?.ShowError(_error, new SnackbarOptions(DeduplicationKey: $"orders-load-{_error.ErrorCode}"));
+                }
                 return;
             }
 
@@ -417,6 +539,34 @@
         finally
         {
             _loading = false;
+        }
+    }
+
+    private async Task OnSearchInputChangedAsync(string? value)
+    {
+        _searchInput = value;
+        _searchDebounceCts?.Cancel();
+        _searchDebounceCts?.Dispose();
+        _searchDebounceCts = null;
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            _debouncedEmployeeSearch = null;
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _searchDebounceCts = cts;
+        try
+        {
+            await Task.Delay(250, cts.Token);
+            if (!cts.IsCancellationRequested)
+            {
+                _debouncedEmployeeSearch = value;
+            }
+        }
+        catch (OperationCanceledException)
+        {
         }
     }
 
@@ -441,10 +591,63 @@
         return LoadOrdersAsync();
     }
 
+    private Task OnFromDateChangedAsync(string? val)
+    {
+        _sessionFromDate = val;
+        _page = 1;
+        return LoadSessionsAndOrdersAsync();
+    }
+
+    private Task OnToDateChangedAsync(string? val)
+    {
+        _sessionToDate = val;
+        _page = 1;
+        return LoadSessionsAndOrdersAsync();
+    }
+
+    private async Task ResetAllFiltersAsync()
+    {
+        _searchDebounceCts?.Cancel();
+        _searchInput = null;
+        _debouncedEmployeeSearch = null;
+        _orderStatusFilter = null;
+        _excessStatusFilter = null;
+        _requiresApprovalOnly = false;
+        _filtersOpen = false;
+        var hadDateRange = !string.IsNullOrWhiteSpace(_sessionFromDate) || !string.IsNullOrWhiteSpace(_sessionToDate);
+        _sessionFromDate = null;
+        _sessionToDate = null;
+        _page = 1;
+
+        if (hadDateRange)
+        {
+            await LoadSessionsAndOrdersAsync();
+        }
+        else
+        {
+            await LoadOrdersAsync();
+        }
+    }
+
+    private void ToggleFiltersPopover() => _filtersOpen = !_filtersOpen;
+    private void CloseFiltersPopover() => _filtersOpen = false;
+
     private Task ChangePageAsync(int nextPage)
     {
         _page = nextPage;
         return LoadOrdersAsync();
+    }
+
+    private void ExecutePrimaryAction(SessionPrimaryAction action)
+    {
+        if (action.TargetTab is { } tab)
+        {
+            _activeTab = tab;
+        }
+        else if (!string.IsNullOrWhiteSpace(action.Href))
+        {
+            Navigation.NavigateTo(action.Href);
+        }
     }
 
     private void HandleSessionUpdated(DailySessionDetailDto updated)
@@ -467,4 +670,67 @@
                 : s)
             .ToList();
     }
+
+    private SessionPrimaryAction? ResolvePrimarySessionAction(DailySessionDetailDto? detail)
+    {
+        if (detail is null)
+        {
+            return null;
+        }
+
+        if (detail.Status == DailySessionStatus.Open)
+        {
+            return detail.PendingApprovalOrdersCount > 0
+                ? new($"طلبات الموافقة ({detail.PendingApprovalOrdersCount})", "/admin/approvals", null)
+                : null;
+        }
+
+        if (detail.Status == DailySessionStatus.Closed)
+        {
+            if (detail.PendingApprovalOrdersCount > 0)
+            {
+                return new($"مراجعة طلبات الموافقة ({detail.PendingApprovalOrdersCount})", "/admin/approvals", null);
+            }
+
+            if (detail.CanExport)
+            {
+                return new("تصدير طلب المطعم", null, SessionsTab.Settlement);
+            }
+
+            if (detail.CanCompleteZeroOrder)
+            {
+                return new("إتمام جلسة بلا طلبات", null, SessionsTab.Settlement);
+            }
+        }
+
+        if (detail.Status == DailySessionStatus.Exported)
+        {
+            return detail.TotalOutstandingExcess > 0m
+                ? new("التحصيل النقدي", "/admin/collections", null)
+                : new("إتمام التسوية", null, SessionsTab.Settlement);
+        }
+
+        return null;
+    }
+
+    private static (string LabelAr, BadgeVariant Badge) DescribeOrderStatusLabel(OrderStatus status) =>
+        status switch
+        {
+            OrderStatus.PendingApproval => ("بانتظار الموافقة", BadgeVariant.Preparing),
+            _ => EmployeeStatusFormatting.DescribeOrderStatus(status)
+        };
+
+    private static string FormatCurrency(decimal amount) =>
+        string.Format(CultureInfo.InvariantCulture, "{0:N0} ر.ي", amount);
+
+    private static string FormatNullableCurrency(decimal? amount) =>
+        amount.HasValue ? FormatCurrency(amount.Value) : "غير محدد";
+
+    public void Dispose()
+    {
+        _searchDebounceCts?.Cancel();
+        _searchDebounceCts?.Dispose();
+    }
+
+    private sealed record SessionPrimaryAction(string LabelAr, string? Href, SessionsTab? TargetTab);
 }

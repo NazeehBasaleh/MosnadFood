@@ -2,41 +2,37 @@
 @using MasnadFood.Core.Contracts.Menu
 @using MosnadFood.Web.Services.Employee
 
-<Card Interactive="true" FlushBody="true" Class="h-100 overflow-hidden">
-    <ChildContent>
-        <div class="d-flex flex-column h-100">
-            <MenuImage ImageUrl="@Item.ImageUrl" Alt="@Item.Name" CardTop="true" />
+<article class="mf-food-card">
+    <MenuImage ImageUrl="@Item.ImageUrl" Alt="@Item.Name" CardTop="true" />
 
-            <div class="mf-card__body d-flex flex-column justify-content-between gap-3 flex-grow-1">
-                <h3 class="mf-card__title mb-0">@Item.Name</h3>
+    <div class="mf-food-card__body">
+        <h3 class="mf-food-card__title">@Item.Name</h3>
 
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top"
-                     style="border-color: var(--mf-border-default) !important;">
-                    <strong dir="ltr" style="color: var(--mf-primary);">
-                        @EmployeeStatusFormatting.FormatMoney(Item.Price, CurrencyCode)
-                    </strong>
+        <div class="mf-food-card__footer">
+            <span class="mf-food-card__price" dir="ltr">
+                @EmployeeStatusFormatting.FormatMoney(Item.Price, CurrencyCode)
+            </span>
 
-                    @if (Quantity > 0)
-                    {
-                        <QuantitySelector ItemName="@Item.Name"
-                                          Quantity="@Quantity"
-                                          Disabled="@Disabled"
-                                          QuantityChanged="OnQuantityChanged" />
-                    }
-                    else
-                    {
-                        <Button Variant="ButtonVariant.Primary"
-                                Size="ComponentSize.Sm"
-                                Disabled="@Disabled"
-                                OnClick="@(() => OnQuantityChanged.InvokeAsync(1))">
-                            إضافة للسلة
-                        </Button>
-                    }
-                </div>
-            </div>
+            @if (Quantity > 0)
+            {
+                <QuantitySelector ItemName="@Item.Name"
+                                  Quantity="@Quantity"
+                                  Disabled="@Disabled"
+                                  QuantityChanged="OnQuantityChanged" />
+            }
+            else
+            {
+                <Button Variant="ButtonVariant.Primary"
+                        Size="ComponentSize.Sm"
+                        Disabled="@Disabled"
+                        OnClick="@(() => OnQuantityChanged.InvokeAsync(1))">
+                    <IconsaxIcon Name="IconsaxIconName.Add" />
+                    <span>إضافة للسلة</span>
+                </Button>
+            }
         </div>
-    </ChildContent>
-</Card>
+    </div>
+</article>
 
 @code {
     [Parameter, EditorRequired] public MenuFoodItemDto Item { get; set; } = default!;

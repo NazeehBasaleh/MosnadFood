@@ -3,8 +3,8 @@
 @using MosnadFood.Web.Services.Errors
 
 <Dialog Open="@Open"
-        Title="إضافة صنف طعام جديد"
-        Description="أدخل بيانات الصنف وسعره بالريال اليمني (YER)."
+        Title="إضافة صنف جديد"
+        Description="أدخل بيانات الصنف وسعره بالريال اليمني."
         Size="ComponentSize.Md"
         CloseDisabled="@IsSubmitting"
         CloseOnBackdrop="@(!IsSubmitting)"
@@ -59,7 +59,7 @@
 
                     <div class="col-12 col-md-6">
                         <Input Id="item-create-price"
-                               Label="السعر (YER)"
+                               Label="السعر (ر.ي)"
                                Required="true"
                                InputMode="decimal"
                                Immediate="true"

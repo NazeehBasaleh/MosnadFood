@@ -3,57 +3,54 @@
 @using MasnadFood.Core.Enums
 @using MosnadFood.Web.Services.Employee
 
-<Card Title="@Title" Description="@($"المراجعة #{Order.OrderRevision} · {Order.BusinessDate:yyyy-MM-dd}")">
-    <HeaderActions>
-        @{
-            var statusMeta = EmployeeStatusFormatting.DescribeOrderStatus(Order.Status);
-        }
-        <Badge Variant="@statusMeta.Badge">@statusMeta.LabelAr</Badge>
-    </HeaderActions>
-    <ChildContent>
-        <div class="d-flex flex-column gap-3">
-            <div class="row g-2">
-                <div class="col-6 col-md-4">
-                    <div class="mf-body-sm">إجمالي الطلب</div>
-                    <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(Order.FinancialSummary.OrderTotal, Order.FinancialSummary.CurrencyCode)</strong>
-                </div>
-                <div class="col-6 col-md-4">
-                    <div class="mf-body-sm">حصة الشركة</div>
-                    <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(Order.FinancialSummary.CompanyShare, Order.FinancialSummary.CurrencyCode)</strong>
-                </div>
-                <div class="col-12 col-md-4">
-                    <div class="mf-body-sm">@(Order.Status == OrderStatus.Confirmed ? "مساهمة الموظف المستحقة" : "الزيادة المتوقعة")</div>
-                    <strong dir="ltr">
-                        @EmployeeStatusFormatting.FormatMoney(
-                            Order.Status == OrderStatus.Confirmed ? Order.FinancialSummary.EmployeeShare : Order.FinancialSummary.ProjectedEmployeeExcess,
-                            Order.FinancialSummary.CurrencyCode)
-                    </strong>
-                </div>
-            </div>
+<section class="mf-dash__panel" aria-label="@Title">
+    @{
+        var statusMeta = EmployeeStatusFormatting.DescribeOrderStatus(Order.Status);
+        var employeeAmount = Order.Status == OrderStatus.Confirmed
+            ? Order.FinancialSummary.EmployeeShare
+            : Order.FinancialSummary.ProjectedEmployeeExcess;
+    }
 
-            @if (Order.FinancialSummary.RequiresApproval)
-            {
-                <div class="d-flex flex-wrap gap-2">
-                    <Badge Variant="BadgeVariant.Preparing">طلب متجاوز للميزانية الأساسية</Badge>
-                    @if (Order.FinancialSummary.ExcessPaymentStatus.HasValue)
-                    {
-                        var payMeta = EmployeeStatusFormatting.DescribeExcessPayment(Order.FinancialSummary.ExcessPaymentStatus);
-                        <Badge Variant="@payMeta.Badge">التحصيل: @payMeta.LabelAr</Badge>
-                    }
-                </div>
-            }
-
-            @if (Order.FinancialSummary.OutstandingExcessAmount > 0m)
-            {
-                <Alert Variant="AlertVariant.Warning"
-                       Title="مبلغ متبقٍ للتحصيل النقدي"
-                       Description="@($"المبلغ المتبقي للدفع نقداً: {EmployeeStatusFormatting.FormatMoney(Order.FinancialSummary.OutstandingExcessAmount, Order.FinancialSummary.CurrencyCode)}.")" />
-            }
+    <div class="mf-dash__section-head flex-wrap">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <h2 class="mf-dash__section-title">@Title</h2>
+            <Badge Variant="@statusMeta.Badge">@statusMeta.LabelAr</Badge>
         </div>
-    </ChildContent>
-</Card>
+        <span class="mf-dash__section-meta" dir="ltr">@Order.BusinessDate.ToString("yyyy-MM-dd") · #@Order.OrderRevision</span>
+    </div>
+
+    <div class="mf-dash__kv-list">
+        <div class="mf-dash__kv-item">
+            <span class="mf-dash__kv-label">إجمالي الطلب</span>
+            <span class="mf-dash__kv-value" dir="ltr">@EmployeeStatusFormatting.FormatMoney(Order.FinancialSummary.OrderTotal, Order.FinancialSummary.CurrencyCode)</span>
+        </div>
+        <div class="mf-dash__kv-item">
+            <span class="mf-dash__kv-label">حصة الشركة</span>
+            <span class="mf-dash__kv-value" dir="ltr">@EmployeeStatusFormatting.FormatMoney(Order.FinancialSummary.CompanyShare, Order.FinancialSummary.CurrencyCode)</span>
+        </div>
+        <div class="mf-dash__kv-item">
+            <span class="mf-dash__kv-label">@(Order.Status == OrderStatus.Confirmed ? "مساهمة الموظف" : "الزيادة المتوقعة")</span>
+            <span class="mf-dash__kv-value" dir="ltr">@EmployeeStatusFormatting.FormatMoney(employeeAmount, Order.FinancialSummary.CurrencyCode)</span>
+        </div>
+        @if (Order.FinancialSummary.RequiresApproval && Order.FinancialSummary.ExcessPaymentStatus.HasValue)
+        {
+            var payMeta = EmployeeStatusFormatting.DescribeExcessPayment(Order.FinancialSummary.ExcessPaymentStatus);
+            <div class="mf-dash__kv-item">
+                <span class="mf-dash__kv-label">حالة التحصيل</span>
+                <span><Badge Variant="@payMeta.Badge">@payMeta.LabelAr</Badge></span>
+            </div>
+        }
+    </div>
+
+    @if (Order.FinancialSummary.OutstandingExcessAmount > 0m)
+    {
+        <div class="mf-settlement-notice mf-settlement-notice--warning" role="status">
+            <span>المبلغ المستحق للدفع نقدًا: <strong dir="ltr">@EmployeeStatusFormatting.FormatMoney(Order.FinancialSummary.OutstandingExcessAmount, Order.FinancialSummary.CurrencyCode)</strong></span>
+        </div>
+    }
+</section>
 
 @code {
     [Parameter, EditorRequired] public OrderDetailDto Order { get; set; } = default!;
-    [Parameter] public string Title { get; set; } = "الملخص المالي المعتمد";
+    [Parameter] public string Title { get; set; } = "الملخص المالي";
 }

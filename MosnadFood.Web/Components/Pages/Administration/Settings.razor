@@ -4,15 +4,13 @@
 @using MosnadFood.Web.Services.Api
 @using MosnadFood.Web.Services.Errors
 @inject ISystemSettingsApiClient SettingsApiClient
+@inject IServiceProvider ServiceProvider
 
 <PageTitle>إعدادات النظام — مسند فود</PageTitle>
 
-<div class="d-flex flex-column gap-4" style="max-width: 960px;">
+<div class="d-flex flex-column gap-4" style="max-width: 860px;">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <div>
-            <h1 class="mf-h2 mb-1">إعدادات النظام</h1>
-            <p class="mf-body-sm mb-0">ضبط بيانات الشركة والمطعم والميزانية اليومية ومواعيد الجلسات المعتمدة.</p>
-        </div>
+        <h1 class="mf-h2 mb-0">إعدادات النظام</h1>
 
         @if (_currentSnapshot is not null)
         {
@@ -20,8 +18,6 @@
                 <Badge Variant="@(_currentSnapshot.IsConfigured ? BadgeVariant.Open : BadgeVariant.Preparing)">
                     @(_currentSnapshot.IsConfigured ? "مكتمل التهيئة" : "غير مكتمل التهيئة")
                 </Badge>
-                <Badge Variant="BadgeVariant.Neutral">@_currentSnapshot.CurrencyCode</Badge>
-                <Badge Variant="BadgeVariant.Neutral">@_currentSnapshot.TimeZoneId</Badge>
                 @if (HasUnsavedChanges)
                 {
                     <Badge Variant="BadgeVariant.Preparing">تعديلات غير محفوظة</Badge>
@@ -30,27 +26,27 @@
         }
     </div>
 
-    <Alert Variant="AlertVariant.Info"
-           Title="نطاق سريان التعديلات"
-           Description="تغييرات إعدادات النظام تُطبَّق على الجلسات اليومية الجديدة فقط ولا تؤثر على أي جلسة مفتوحة حالياً أو جلسات سابقة." />
+    <p class="mf-settlement-notice mb-0">
+        تغييرات إعدادات النظام تُطبَّق على الجلسات اليومية الجديدة فقط ولا تؤثر على أي جلسة مفتوحة حالياً.
+    </p>
 
     @if (_loadError is not null)
     {
-        <Alert Variant="AlertVariant.Danger"
-               Title="تعذّر تحميل إعدادات النظام"
-               Description="@_loadError.UserMessageAr">
-            <ActionTemplate>
-                @if (_loadError.IsRetryable)
-                {
-                    <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="LoadSettingsAsync">
-                        إعادة المحاولة
-                    </Button>
-                }
-            </ActionTemplate>
-        </Alert>
+        <div class="mf-dash__retry" role="alert">
+            <div>
+                <strong>تعذّر تحميل إعدادات النظام</strong>
+                <p class="mf-body-sm mb-0">@_loadError.UserMessageAr</p>
+            </div>
+            @if (_loadError.IsRetryable)
+            {
+                <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="LoadSettingsAsync">
+                    إعادة المحاولة
+                </Button>
+            }
+        </div>
     }
 
-    @if (_saveError is not null)
+    @if (_saveError is not null && (_saveError.IsConcurrencyConflict || _saveError.SafeFieldErrors.Count > 0))
     {
         <Alert Variant="@(_saveError.IsConcurrencyConflict ? AlertVariant.Warning : AlertVariant.Danger)"
                Title="@(_saveError.IsConcurrencyConflict ? "تعارض تحديث متزامن (RowVersion)" : "تعذّر حفظ الإعدادات")"
@@ -77,24 +73,13 @@
         </Alert>
     }
 
-    @if (_saveSucceeded)
-    {
-        <Alert Variant="AlertVariant.Success"
-               Dismissible="true"
-               OnDismiss="() => _saveSucceeded = false"
-               Title="تم حفظ الإعدادات بنجاح"
-               Description="تم تحديث القيم المرجعية للنظام وحفظ رمز التزامن الجديد للجلسات القادمة." />
-    }
-
     @if (_isLoading)
     {
-        <Card Title="جارٍ تحميل الإعدادات...">
-            <div class="d-flex flex-column gap-3">
-                <Skeleton Variant="SkeletonVariant.Heading" Width="45%" />
-                <Skeleton Variant="SkeletonVariant.Text" Lines="3" />
-                <Skeleton Variant="SkeletonVariant.Rect" />
-            </div>
-        </Card>
+        <div class="mf-panel p-4 d-flex flex-column gap-3">
+            <Skeleton Variant="SkeletonVariant.Heading" Width="45%" />
+            <Skeleton Variant="SkeletonVariant.Text" Lines="3" />
+            <Skeleton Variant="SkeletonVariant.Rect" />
+        </div>
     }
     else if (_currentSnapshot is not null)
     {
@@ -104,8 +89,8 @@
             <DataAnnotationsValidator />
 
             <div class="d-flex flex-column gap-4">
-                <Card Title="1. معلومات الشركة والمطعم"
-                      Description="البيانات التعريفية التي تظهر للموظفين وفي تصدير طلب المطعم اليومي">
+                <section class="mf-panel p-3 p-md-4 d-flex flex-column gap-3">
+                    <h2 class="mf-h4 mb-0">معلومات الشركة والمطعم</h2>
                     <div class="row g-3">
                         <div class="col-12">
                             <Input Id="settings-company-name"
@@ -119,112 +104,104 @@
 
                         <div class="col-12 col-md-6">
                             <Input Id="settings-restaurant-name"
-                                   Label="اسم المطعم المعتمد"
+                                   Label="اسم المطعم"
                                    Immediate="true"
                                    Placeholder="مثال: مطعم الشرق"
-                                   Hint="اختياري — اتركه فارغاً إذا لم يُعتمد بعد"
                                    Disabled="@_saveGuard.IsSubmitting"
                                    @bind-Value="_formModel.RestaurantName" />
                         </div>
 
                         <div class="col-12 col-md-6">
                             <Input Id="settings-restaurant-phone"
-                                   Label="رقم هاتف المطعم"
+                                   Label="هاتف المطعم"
                                    Type="tel"
                                    Immediate="true"
-                                   Placeholder="مثال: 777000111"
+                                   Placeholder="777000111"
                                    Disabled="@_saveGuard.IsSubmitting"
                                    @bind-Value="_formModel.RestaurantPhone" />
                         </div>
                     </div>
-                </Card>
+                </section>
 
-                <Card Title="2. الميزانية اليومية والحد المسموح للزيادة"
-                      Description="@($"الحدود المالية لطلب كل موظف بالعملة المعتمدة ({_currentSnapshot.CurrencyCode})")">
+                <section class="mf-panel p-3 p-md-4 d-flex flex-column gap-3">
+                    <h2 class="mf-h4 mb-0">الميزانية اليومية والحد المسموح للزيادة</h2>
                     <div class="row g-3">
                         <div class="col-12 col-md-6">
                             <Input Id="settings-daily-budget"
-                                   Label="الميزانية اليومية الأساسية (YER)"
+                                   Label="الميزانية اليومية (ر.ي)"
                                    Required="true"
                                    InputMode="decimal"
                                    Immediate="true"
                                    Placeholder="5000"
-                                   Hint="المبلغ الذي تتحمله الشركة يومياً لكل موظف (أكبر من 0)."
                                    Disabled="@_saveGuard.IsSubmitting"
                                    @bind-Value="_formModel.DailyBudgetText" />
                         </div>
 
                         <div class="col-12 col-md-6">
                             <Input Id="settings-allowed-excess"
-                                   Label="الحد المسموح للزيادة على الموظف (YER)"
+                                   Label="سقف الزيادة المسموح (ر.ي)"
                                    InputMode="decimal"
                                    Immediate="true"
-                                   Placeholder="اتركه فارغاً لعدم تحديد حد، أو أدخل 0 لمنع الزيادة"
-                                   Hint="ترك الحقل فارغاً يبقيه غير محدد (null)؛ إدخال 0 يمنع أي زيادة فوق الميزانية."
+                                   Placeholder="اتركه فارغاً بلا حد، أو 0 لمنع الزيادة"
                                    Disabled="@_saveGuard.IsSubmitting"
                                    @bind-Value="_formModel.AllowedBudgetExcessText" />
                         </div>
                     </div>
-                </Card>
+                </section>
 
-                <Card Title="3. أوقات الفتح والإغلاق"
-                      Description="@($"نافذة استقبال الطلبات اليومية بتوقيت اليمن الثابت ({_currentSnapshot.TimeZoneId})")">
-                    <ChildContent>
-                        <div class="row g-3">
-                            <div class="col-12 col-md-6">
-                                <Input Id="settings-opening-time"
-                                       Label="وقت فتح الجلسة"
-                                       Type="time"
-                                       Required="true"
-                                       Immediate="true"
-                                       Hint="الوقت الذي تبدأ فيه الجلسة اليومية تلقائياً."
-                                       Disabled="@_saveGuard.IsSubmitting"
-                                       @bind-Value="_formModel.OpeningTimeText" />
-                            </div>
-
-                            <div class="col-12 col-md-6">
-                                <Input Id="settings-closing-time"
-                                       Label="وقت إغلاق الجلسة"
-                                       Type="time"
-                                       Required="true"
-                                       Immediate="true"
-                                       Hint="يجب أن يكون بعد وقت الفتح (الافتراضي 10:50 صباحاً)."
-                                       Disabled="@_saveGuard.IsSubmitting"
-                                       @bind-Value="_formModel.ClosingTimeText" />
-                            </div>
+                <section class="mf-panel p-3 p-md-4 d-flex flex-column gap-3">
+                    <h2 class="mf-h4 mb-0">أوقات الفتح والإغلاق</h2>
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6">
+                            <Input Id="settings-opening-time"
+                                   Label="وقت الفتح"
+                                   Type="time"
+                                   Required="true"
+                                   Immediate="true"
+                                   Disabled="@_saveGuard.IsSubmitting"
+                                   @bind-Value="_formModel.OpeningTimeText" />
                         </div>
-                    </ChildContent>
 
-                    <FooterTemplate>
-                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 w-100">
-                            <span class="mf-body-sm">
-                                آخر تحديث: @_currentSnapshot.UpdatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
-                            </span>
-
-                            <div class="d-flex flex-wrap gap-2">
-                                <Button Variant="ButtonVariant.Outline"
-                                        Disabled="@(_saveGuard.IsSubmitting || !HasUnsavedChanges)"
-                                        OnClick="ResetChanges">
-                                    إلغاء التعديلات
-                                </Button>
-
-                                <Button Type="submit"
-                                        Variant="ButtonVariant.Primary"
-                                        Disabled="@(_saveGuard.IsSubmitting || !HasUnsavedChanges)">
-                                    @if (_saveGuard.IsSubmitting)
-                                    {
-                                        <Spinner Size="ComponentSize.Sm" DataIcon="inline-start" />
-                                        <span>جارٍ الحفظ...</span>
-                                    }
-                                    else
-                                    {
-                                        <span>حفظ الإعدادات</span>
-                                    }
-                                </Button>
-                            </div>
+                        <div class="col-12 col-md-6">
+                            <Input Id="settings-closing-time"
+                                   Label="وقت الإغلاق"
+                                   Type="time"
+                                   Required="true"
+                                   Immediate="true"
+                                   Hint="يجب أن يكون بعد وقت الفتح"
+                                   Disabled="@_saveGuard.IsSubmitting"
+                                   @bind-Value="_formModel.ClosingTimeText" />
                         </div>
-                    </FooterTemplate>
-                </Card>
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 border-top">
+                        <span class="mf-body-sm mf-tabular">
+                            آخر تحديث: @_currentSnapshot.UpdatedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+                        </span>
+
+                        <div class="d-flex flex-wrap gap-2">
+                            <Button Variant="ButtonVariant.Outline"
+                                    Disabled="@(_saveGuard.IsSubmitting || !HasUnsavedChanges)"
+                                    OnClick="ResetChanges">
+                                إلغاء التعديلات
+                            </Button>
+
+                            <Button Type="submit"
+                                    Variant="ButtonVariant.Primary"
+                                    Disabled="@(_saveGuard.IsSubmitting || !HasUnsavedChanges)">
+                                @if (_saveGuard.IsSubmitting)
+                                {
+                                    <Spinner Size="ComponentSize.Sm" DataIcon="inline-start" />
+                                    <span>جارٍ الحفظ...</span>
+                                }
+                                else
+                                {
+                                    <span>حفظ الإعدادات</span>
+                                }
+                            </Button>
+                        </div>
+                    </div>
+                </section>
             </div>
         </EditForm>
     }
@@ -235,9 +212,11 @@
     private SystemSettingDto? _currentSnapshot;
     private SystemSettingsFormModel _formModel = new();
     private bool _isLoading = true;
-    private bool _saveSucceeded;
     private ApiError? _loadError;
     private ApiError? _saveError;
+
+    private ISnackbarService? Snackbar =>
+        ServiceProvider.GetService(typeof(ISnackbarService)) as ISnackbarService;
 
     private bool HasUnsavedChanges =>
         _formModel.HasUnsavedChanges(_currentSnapshot);
@@ -270,33 +249,36 @@
     private async Task ReloadLatestSnapshotAsync()
     {
         _saveError = null;
-        _saveSucceeded = false;
 
         var result = await SettingsApiClient.GetAsync();
         if (result.IsFailure || result.Value is null)
         {
             _saveError = result.Error;
+            if (result.Error is not null)
+                Snackbar?.Show(SnackbarSeverity.Error, result.Error.UserMessageAr, "تعذّر تحديث النسخة");
             return;
         }
 
         ApplySnapshot(result.Value);
+        Snackbar?.Show(SnackbarSeverity.Info, "تم تحديث أحدث نسخة من الإعدادات");
     }
 
     private Task HandleSaveAsync() => _saveGuard.TryExecuteAsync(async () =>
     {
         _saveError = null;
-        _saveSucceeded = false;
 
         var request = _formModel.ToUpdateRequest();
         var result = await SettingsApiClient.UpdateAsync(request);
         if (result.IsFailure || result.Value is null)
         {
             _saveError = result.Error;
+            if (result.Error is not null && !result.Error.IsConcurrencyConflict && result.Error.SafeFieldErrors.Count == 0)
+                Snackbar?.Show(SnackbarSeverity.Error, result.Error.UserMessageAr, "تعذّر حفظ الإعدادات");
             return;
         }
 
         ApplySnapshot(result.Value);
-        _saveSucceeded = true;
+        Snackbar?.Show(SnackbarSeverity.Success, "تم حفظ إعدادات النظام بنجاح");
     });
 
     private void ResetChanges()
@@ -307,7 +289,6 @@
         }
 
         _saveError = null;
-        _saveSucceeded = false;
         _formModel = SystemSettingsFormModel.FromDto(_currentSnapshot);
     }
 

@@ -3,28 +3,21 @@
 @using MosnadFood.Web.Services.Errors
 
 <Dialog Open="@Open"
-        Title="@($"عكس عملية التحصيل — طلب #{Model.OrderId}")"
-        Description="@($"الموظف: {Model.EmployeeName} · حركة #{Model.PaymentId}")"
+        Title="@($"عكس التحصيل — طلب #{Model.OrderId}")"
+        Description="@($"{Model.EmployeeName} · حركة #{Model.PaymentId}")"
         Size="ComponentSize.Md"
         CloseDisabled="@IsSubmitting"
         CloseOnBackdrop="@(!IsSubmitting)"
         OnClose="OnCancel">
     <ChildContent>
         <div class="d-flex flex-column gap-3">
-            <Alert Variant="AlertVariant.Warning"
-                   Title="قيد عكس مالي دائم"
-                   Description="يسجّل النظام قيد عكس تعويضي غير قابل للحذف، ويعيد حالة زيادة الموظف إلى غير مدفوعة (يُحظر العكس بعد إتمام الجلسة)." />
-
-            @if (ApiError is not null)
-            {
-                <Alert Variant="AlertVariant.Danger"
-                       Title="تعذّر عكس التحصيل"
-                       Description="@ApiError.UserMessageAr" />
-            }
+            <div class="mf-settlement-notice mf-settlement-notice--warning" role="status">
+                <span>قيد عكس مالي دائم يعيد التزام الموظف إلى غير مدفوع.</span>
+            </div>
 
             <div class="p-3 rounded-3 d-flex align-items-center justify-content-between"
                  style="background-color: var(--mf-bg-surface-subtle);">
-                <span class="mf-body-sm">قيمة الحركة المراد عكسها:</span>
+                <span class="mf-body-sm">قيمة الحركة</span>
                 <strong class="mf-h4" dir="ltr">
                     @EmployeeStatusFormatting.FormatMoney(Model.CollectedAmount, Model.CurrencyCode)
                 </strong>
@@ -37,8 +30,7 @@
                           Label="سبب عكس الدفع"
                           Required="true"
                           Immediate="true"
-                          Placeholder="أدخل سبباً واضحاً لعملية عكس التحصيل..."
-                          Hint="إلزامي لأغراض التدقيق المالي (بحد أقصى 500 حرف)."
+                          Placeholder="أدخل سبب العكس..."
                           MaxLength="500"
                           Disabled="@IsSubmitting"
                           @bind-Value="Model.Reason" />
@@ -54,7 +46,7 @@
             @if (IsSubmitting)
             {
                 <Spinner Size="ComponentSize.Sm" DataIcon="inline-start" />
-                <span>جارٍ تسجيل العكس...</span>
+                <span>جارٍ التسجيل...</span>
             }
             else
             {

@@ -3,37 +3,27 @@
 @using MosnadFood.Web.Services.Errors
 
 <Dialog Open="@Open"
-        Title="@($"تأكيد التحصيل النقدي — طلب #{Model.OrderId}")"
-        Description="@($"الموظف: {Model.EmployeeName} · المراجعة #{Model.ExpectedOrderRevision}")"
+        Title="@($"تأكيد التحصيل — طلب #{Model.OrderId}")"
+        Description="@($"{Model.EmployeeName} · مراجعة #{Model.ExpectedOrderRevision}")"
         Size="ComponentSize.Md"
         CloseDisabled="@IsSubmitting"
         CloseOnBackdrop="@(!IsSubmitting)"
         OnClose="OnCancel">
     <ChildContent>
         <div class="d-flex flex-column gap-3">
-            <Alert Variant="AlertVariant.Info"
-                   Title="تحصيل المبلغ الكامل المعتمد"
-                   Description="يُعتمد المبلغ المستحق من الخادم بالكامل ولا يقبل النظام أي دفعات جزئية. يحافظ النظام تلقائياً على معرف العملية عند إعادة المحاولة." />
-
-            @if (ApiError is not null)
+            @if (ApiError is not null && ApiError.IsConcurrencyConflict)
             {
-                <Alert Variant="@(ApiError.IsConcurrencyConflict ? AlertVariant.Warning : AlertVariant.Danger)"
-                       Title="@(ApiError.IsRetryable ? "فشل مؤقت — يمكنك إعادة المحاولة بأمان" : "تعذّر تسجيل التحصيل")"
-                       Description="@ApiError.UserMessageAr">
-                    <ActionTemplate>
-                        @if (ApiError.IsConcurrencyConflict)
-                        {
-                            <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="OnRefreshAfterConflict">
-                                تحديث البيانات
-                            </Button>
-                        }
-                    </ActionTemplate>
-                </Alert>
+                <div class="mf-settlement-notice mf-settlement-notice--warning" role="status">
+                    <span>@ApiError.UserMessageAr</span>
+                    <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="OnRefreshAfterConflict">
+                        تحديث البيانات
+                    </Button>
+                </div>
             }
 
             <div class="p-3 rounded-3 d-flex align-items-center justify-content-between"
                  style="background-color: var(--mf-bg-surface-subtle);">
-                <span class="mf-body-sm">المبلغ المستحق للتحصيل الكامل:</span>
+                <span class="mf-body-sm">المبلغ المستحق للتحصيل الكامل</span>
                 <strong class="mf-h4" dir="ltr" style="color: var(--mf-primary);">
                     @EmployeeStatusFormatting.FormatMoney(Model.ServerAmountDue, Model.CurrencyCode)
                 </strong>
@@ -44,7 +34,7 @@
 
                 <Textarea Id="collect-note"
                           Label="ملاحظة التحصيل (اختياري)"
-                          Placeholder="مثال: تم الاستلام نقداً في مكتب الإدارة"
+                          Placeholder="مثال: استلام نقدي"
                           MaxLength="500"
                           Disabled="@IsSubmitting"
                           @bind-Value="Model.Note" />
@@ -60,11 +50,11 @@
             @if (IsSubmitting)
             {
                 <Spinner Size="ComponentSize.Sm" DataIcon="inline-start" />
-                <span>جارٍ تسجيل التحصيل...</span>
+                <span>جارٍ التسجيل...</span>
             }
             else
             {
-                <span>تأكيد استلام المبلغ كاملاً</span>
+                <span>تأكيد استلام المبلغ</span>
             }
         </Button>
     </FooterTemplate>

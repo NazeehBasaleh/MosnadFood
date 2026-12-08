@@ -34,16 +34,6 @@
 
                     <Separator />
 
-                    @if (context.User.IsInRole(RoleNames.Admin) && !IsAdminPortal)
-                    {
-                        <Button Variant="ButtonVariant.Soft"
-                                Size="ComponentSize.Sm"
-                                Block="true"
-                                OnClick="@(() => NavigateAndClose("/admin/dashboard"))">
-                            الانتقال إلى بوابة الإدارة
-                        </Button>
-                    }
-
                     @if (!context.User.HasClaim(PortalPolicies.PasswordChangeClaim, "true"))
                     {
                         <Button Variant="ButtonVariant.Ghost"

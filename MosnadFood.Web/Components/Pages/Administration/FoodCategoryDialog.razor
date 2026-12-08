@@ -2,8 +2,7 @@
 @using MosnadFood.Web.Services.Errors
 
 <Dialog Open="@Open"
-        Title="@(Model.IsEdit ? "تعديل اسم التصنيف" : "إضافة تصنيف جديد")"
-        Description="@(Model.IsEdit ? "تحديث اسم تصنيف الطعام في القائمة." : "ينشئ تصنيفاً نشطاً جديداً لربط الأصناف به.")"
+        Title="@(Model.IsEdit ? "تعديل التصنيف" : "إضافة تصنيف")"
         Size="ComponentSize.Sm"
         CloseDisabled="@IsSubmitting"
         CloseOnBackdrop="@(!IsSubmitting)"

@@ -5,114 +5,129 @@
 @using MasnadFood.Core.Enums
 @using MosnadFood.Web.Services.Employee
 @using MosnadFood.Web.Services.Errors
+@using MosnadFood.Web.Services.Notifications
 @inject IEmployeeOrderingApiClient OrderingApiClient
 @inject NavigationManager Navigation
+@inject IServiceProvider ServiceProvider
 
 <PageTitle>طلباتي — مسند فود</PageTitle>
 
-<div class="d-flex flex-column gap-4">
-    <div>
-        <h1 class="mf-h2 mb-1">سجل طلباتي</h1>
-        <p class="mf-body-sm mb-0">متابعة طلباتك اليومية والسابقة وحالات الاعتماد والتحصيل.</p>
+<div class="mf-dash">
+    <div class="mf-dash__header">
+        <div>
+            <h1 class="mf-dash__title">طلباتي</h1>
+        </div>
+
+        <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" Disabled="@_isLoading" OnClick="LoadAsync">
+            <IconsaxIcon Name="IconsaxIconName.Refresh" />
+            <span>تحديث</span>
+        </Button>
     </div>
 
     @if (_error is not null)
     {
-        <Alert Variant="AlertVariant.Danger"
-               Title="تعذّر تحميل سجل الطلبات"
-               Description="@_error.UserMessageAr" />
+        <section class="mf-dash__retry" role="status" aria-live="polite">
+            <p class="mf-body mb-0">@_error.UserMessageAr</p>
+            <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="LoadAsync">
+                إعادة المحاولة
+            </Button>
+        </section>
     }
+    else
+    {
+        <div class="mf-sessions__toolbar">
+            <div class="mf-sessions__filters">
+                <div class="mf-sessions__status-select">
+                    <Select TValue="string"
+                            Id="my-orders-status"
+                            aria-label="تصفية حسب حالة الطلب"
+                            Value="@_statusFilter"
+                            ValueChanged="OnStatusChangedAsync">
+                        <option value="">جميع الحالات</option>
+                        <option value="@OrderStatus.Confirmed">مؤكد</option>
+                        <option value="@OrderStatus.PendingApproval">بانتظار الموافقة</option>
+                        <option value="@OrderStatus.Draft">مسودة</option>
+                        <option value="@OrderStatus.Rejected">مرفوض</option>
+                        <option value="@OrderStatus.Cancelled">ملغي</option>
+                    </Select>
+                </div>
 
-    <Card Title="تصفية السجل">
-        <div class="row g-3 align-items-end">
-            <div class="col-6 col-md-3">
-                <Input Id="my-orders-from"
-                       Label="من تاريخ"
-                       Type="date"
-                       @bind-Value="_fromDateText" />
-            </div>
+                <div class="mf-sessions__status-select">
+                    <Input Id="my-orders-from"
+                           aria-label="من تاريخ"
+                           Type="date"
+                           Value="@_fromDateText"
+                           ValueChanged="OnFromDateChangedAsync" />
+                </div>
 
-            <div class="col-6 col-md-3">
-                <Input Id="my-orders-to"
-                       Label="إلى تاريخ"
-                       Type="date"
-                       @bind-Value="_toDateText" />
-            </div>
+                <div class="mf-sessions__status-select">
+                    <Input Id="my-orders-to"
+                           aria-label="إلى تاريخ"
+                           Type="date"
+                           Value="@_toDateText"
+                           ValueChanged="OnToDateChangedAsync" />
+                </div>
 
-            <div class="col-12 col-md-4">
-                <Select TValue="string"
-                        Id="my-orders-status"
-                        Label="حالة الطلب"
-                        @bind-Value="_statusFilter">
-                    <option value="">جميع الحالات</option>
-                    <option value="@OrderStatus.Draft">مسودة</option>
-                    <option value="@OrderStatus.PendingApproval">بانتظار الاعتماد</option>
-                    <option value="@OrderStatus.Confirmed">مؤكد</option>
-                    <option value="@OrderStatus.Rejected">مرفوض</option>
-                    <option value="@OrderStatus.Cancelled">ملغي</option>
-                </Select>
-            </div>
-
-            <div class="col-12 col-md-2 d-flex gap-2">
-                <Button Variant="ButtonVariant.Primary" Block="true" Disabled="@_isLoading" OnClick="ApplyFiltersAsync">
-                    عرض
-                </Button>
-            </div>
-        </div>
-    </Card>
-
-    <Card FlushBody="true"
-          Title="قائمة الطلبات"
-          Description="@(_paged is null ? "جاري التحميل..." : $"الإجمالي: {_paged.TotalCount}")">
-        <ChildContent>
-            <div class="p-3 p-md-4">
-                <DataTable TItem="OrderSummaryDto"
-                           Items="@_paged?.Items"
-                           IsLoading="@_isLoading"
-                           AriaLabel="جدول طلباتي السابقة"
-                           EmptyTitle="لا توجد طلبات مسجلة"
-                           EmptyDescription="لم يتم العثور على طلبات مطابقة لنطاق التاريخ أو الحالة المحددة.">
-                    <HeaderTemplate>
-                        <th>التاريخ</th>
-                        <th>الأصناف</th>
-                        <th>الإجمالي</th>
-                        <th>مساهمة الموظف</th>
-                        <th>الحالة</th>
-                        <th class="text-end">التفاصيل</th>
-                    </HeaderTemplate>
-                    <RowTemplate Context="ord">
-                        @{
-                            var statusMeta = EmployeeStatusFormatting.DescribeOrderStatus(ord.Status);
-                        }
-                        <td dir="ltr">@ord.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
-                        <td>@ord.ItemsCount</td>
-                        <td dir="ltr"><strong>@EmployeeStatusFormatting.FormatMoney(ord.OrderTotal)</strong></td>
-                        <td dir="ltr">@EmployeeStatusFormatting.FormatMoney(ord.EmployeeShare)</td>
-                        <td>
-                            <Badge Variant="@statusMeta.Badge">@statusMeta.LabelAr</Badge>
-                        </td>
-                        <td class="text-end">
-                            <Button Variant="ButtonVariant.Outline"
-                                    Size="ComponentSize.Sm"
-                                    OnClick="@(() => Navigation.NavigateTo($"/employee/orders/{ord.Id}"))">
-                                التفاصيل
-                            </Button>
-                        </td>
-                    </RowTemplate>
-                </DataTable>
-
-                @if (_paged is not null)
+                @if (HasFilters)
                 {
-                    <Pagination Page="@_paged.Page"
-                                PageSize="@_paged.PageSize"
-                                TotalCount="@_paged.TotalCount"
-                                TotalPages="@_paged.TotalPages"
-                                Disabled="@_isLoading"
-                                OnPageChanged="ChangePageAsync" />
+                    <Button Variant="ButtonVariant.Ghost" Size="ComponentSize.Sm" OnClick="ResetFiltersAsync">
+                        إعادة ضبط
+                    </Button>
                 }
             </div>
-        </ChildContent>
-    </Card>
+
+            @if (_paged is not null)
+            {
+                <span class="mf-sessions__count">الإجمالي: @_paged.TotalCount</span>
+            }
+        </div>
+
+        <DataTable TItem="OrderSummaryDto"
+                   Items="@_paged?.Items"
+                   IsLoading="@_isLoading"
+                   AriaLabel="جدول طلباتي السابقة"
+                   EmptyTitle="لا توجد طلبات مسجلة"
+                   EmptyDescription="لم يتم العثور على طلبات مطابقة للتصفية الحالية.">
+            <HeaderTemplate>
+                <th>التاريخ</th>
+                <th>الأصناف</th>
+                <th>الإجمالي</th>
+                <th>على الموظف</th>
+                <th>الحالة</th>
+                <th class="text-end">الإجراء</th>
+            </HeaderTemplate>
+            <RowTemplate Context="ord">
+                @{
+                    var statusMeta = EmployeeStatusFormatting.DescribeOrderStatus(ord.Status);
+                }
+                <td dir="ltr">@ord.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
+                <td>@ord.ItemsCount</td>
+                <td dir="ltr"><strong>@EmployeeStatusFormatting.FormatMoney(ord.OrderTotal)</strong></td>
+                <td dir="ltr">@EmployeeStatusFormatting.FormatMoney(ord.EmployeeShare)</td>
+                <td>
+                    <Badge Variant="@statusMeta.Badge">@statusMeta.LabelAr</Badge>
+                </td>
+                <td class="text-end">
+                    <Button Variant="ButtonVariant.Ghost"
+                            Size="ComponentSize.Sm"
+                            OnClick="@(() => Navigation.NavigateTo($"/employee/orders/{ord.Id}"))">
+                        <span>التفاصيل</span>
+                        <IconsaxIcon Name="IconsaxIconName.ArrowLeft2" />
+                    </Button>
+                </td>
+            </RowTemplate>
+        </DataTable>
+
+        @if (_paged is { TotalPages: > 1 })
+        {
+            <Pagination Page="@_paged.Page"
+                        PageSize="@_paged.PageSize"
+                        TotalCount="@_paged.TotalCount"
+                        TotalPages="@_paged.TotalPages"
+                        Disabled="@_isLoading"
+                        OnPageChanged="ChangePageAsync" />
+        }
+    }
 </div>
 
 @code {
@@ -123,6 +138,13 @@
     private string? _toDateText;
     private string? _statusFilter;
     private int _page = 1;
+
+    private ISnackbarService? Snackbar => ServiceProvider.GetService(typeof(ISnackbarService)) as ISnackbarService;
+
+    private bool HasFilters =>
+        !string.IsNullOrWhiteSpace(_statusFilter) ||
+        !string.IsNullOrWhiteSpace(_fromDateText) ||
+        !string.IsNullOrWhiteSpace(_toDateText);
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -147,6 +169,10 @@
             if (result.IsFailure || result.Value is null)
             {
                 _error = result.Error;
+                if (_error is not null)
+                {
+                    Snackbar?.ShowError(_error, new SnackbarOptions(DeduplicationKey: $"emp-orders-{_error.ErrorCode}"));
+                }
                 return;
             }
 
@@ -158,8 +184,32 @@
         }
     }
 
-    private Task ApplyFiltersAsync()
+    private Task OnStatusChangedAsync(string? val)
     {
+        _statusFilter = val;
+        _page = 1;
+        return LoadAsync();
+    }
+
+    private Task OnFromDateChangedAsync(string? val)
+    {
+        _fromDateText = val;
+        _page = 1;
+        return LoadAsync();
+    }
+
+    private Task OnToDateChangedAsync(string? val)
+    {
+        _toDateText = val;
+        _page = 1;
+        return LoadAsync();
+    }
+
+    private Task ResetFiltersAsync()
+    {
+        _statusFilter = null;
+        _fromDateText = null;
+        _toDateText = null;
         _page = 1;
         return LoadAsync();
     }

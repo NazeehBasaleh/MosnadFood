@@ -4,97 +4,101 @@
 @using MasnadFood.Core.Enums
 @using MosnadFood.Web.Services.Employee
 @using MosnadFood.Web.Services.Errors
+@using MosnadFood.Web.Services.Notifications
 @inject IEmployeeOrderingApiClient OrderingApiClient
 @inject NavigationManager Navigation
+@inject IServiceProvider ServiceProvider
 
 <PageTitle>تفاصيل الطلب #@OrderId — مسند فود</PageTitle>
 
-<div class="d-flex flex-column gap-4">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+<div class="mf-dash">
+    <div class="mf-dash__header">
         <div>
-            <h1 class="mf-h2 mb-1">تفاصيل الطلب #@OrderId</h1>
-            <p class="mf-body-sm mb-0">بيان الأصناف المعتمدة والتوزيع المالي وسجل الاعتماد.</p>
+            <h1 class="mf-dash__title">تفاصيل الطلب #@OrderId</h1>
         </div>
 
         <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="@(() => Navigation.NavigateTo("/employee/orders"))">
-            العودة لطلباتي
+            <IconsaxIcon Name="IconsaxIconName.ArrowRight2" />
+            <span>العودة لطلباتي</span>
         </Button>
     </div>
 
     @if (_error is not null)
     {
-        <Alert Variant="AlertVariant.Danger"
-               Title="تعذّر تحميل تفاصيل الطلب"
-               Description="@_error.UserMessageAr" />
+        <section class="mf-dash__retry" role="status" aria-live="polite">
+            <p class="mf-body mb-0">@_error.UserMessageAr</p>
+            <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="LoadOrderAsync">
+                إعادة المحاولة
+            </Button>
+        </section>
     }
     else if (_isLoading)
     {
-        <Card Title="جارٍ تحميل تفاصيل الطلب...">
+        <section class="mf-dash__panel" aria-label="جارٍ تحميل تفاصيل الطلب">
             <Skeleton Variant="SkeletonVariant.Rect" />
-        </Card>
+        </section>
     }
     else if (_order is not null)
     {
         <OrderSummary Order="@_order" Title="البيان المالي للطلب" />
 
-        <Card FlushBody="true" Title="الأصناف المطلوبة">
-            <ChildContent>
-                <div class="p-3 p-md-4">
-                    <DataTable TItem="OrderItemDto"
-                               Items="@_order.Items"
-                               AriaLabel="أصناف الطلب">
-                        <HeaderTemplate>
-                            <th>الصنف</th>
-                            <th>سعر الوحدة</th>
-                            <th>الكمية</th>
-                            <th class="text-end">الإجمالي</th>
-                        </HeaderTemplate>
-                        <RowTemplate Context="item">
-                            <td>
-                                <div class="d-flex flex-column">
-                                    <span class="fw-semibold">@item.FoodItemNameSnapshot</span>
-                                    <span class="mf-body-sm">@item.UnitSnapshot</span>
-                                </div>
-                            </td>
-                            <td dir="ltr">@EmployeeStatusFormatting.FormatMoney(item.UnitPriceSnapshot, _order.FinancialSummary.CurrencyCode)</td>
-                            <td>@item.Quantity</td>
-                            <td class="text-end" dir="ltr">
-                                <strong>@EmployeeStatusFormatting.FormatMoney(item.LineTotal, _order.FinancialSummary.CurrencyCode)</strong>
-                            </td>
-                        </RowTemplate>
-                    </DataTable>
-                </div>
-            </ChildContent>
-        </Card>
+        <section class="mf-dash__panel" aria-label="الأصناف المطلوبة">
+            <div class="mf-dash__section-head">
+                <h2 class="mf-dash__section-title">الأصناف المطلوبة</h2>
+                <span class="mf-dash__section-meta">@_order.Items.Count أصناف</span>
+            </div>
 
-        <Card Title="سجل الاعتماد والمراجعات">
-            @if (_order.ApprovalHistory.Count == 0)
-            {
-                <p class="mf-body-sm mb-0">لا توجد مراجعات إدارية لهذا الطلب.</p>
-            }
-            else
-            {
-                <div class="d-flex flex-column gap-3">
+            <DataTable TItem="OrderItemDto"
+                       Items="@_order.Items"
+                       AriaLabel="أصناف الطلب">
+                <HeaderTemplate>
+                    <th>الصنف</th>
+                    <th>سعر الوحدة</th>
+                    <th>الكمية</th>
+                    <th class="text-end">الإجمالي</th>
+                </HeaderTemplate>
+                <RowTemplate Context="item">
+                    <td>
+                        <div class="d-flex flex-column">
+                            <span class="fw-semibold">@item.FoodItemNameSnapshot</span>
+                            <span class="mf-body-sm">@item.UnitSnapshot</span>
+                        </div>
+                    </td>
+                    <td dir="ltr">@EmployeeStatusFormatting.FormatMoney(item.UnitPriceSnapshot, _order.FinancialSummary.CurrencyCode)</td>
+                    <td>@item.Quantity</td>
+                    <td class="text-end" dir="ltr">
+                        <strong>@EmployeeStatusFormatting.FormatMoney(item.LineTotal, _order.FinancialSummary.CurrencyCode)</strong>
+                    </td>
+                </RowTemplate>
+            </DataTable>
+        </section>
+
+        @if (_order.ApprovalHistory.Count > 0)
+        {
+            <section class="mf-dash__panel" aria-label="سجل الموافقات">
+                <h2 class="mf-dash__section-title">سجل المراجعة والموافقة</h2>
+                <div class="mf-dash__pending-list">
                     @foreach (var entry in _order.ApprovalHistory.OrderByDescending(a => a.DecisionAtUtc))
                     {
-                        <div class="p-3 rounded-3 d-flex flex-column gap-1"
-                             style="background-color: var(--mf-bg-surface-subtle);">
-                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                                <span class="fw-semibold">المراجعة #@entry.OrderRevision — @entry.ReviewedByFullName</span>
-                                <Badge Variant="@(entry.Decision == ApprovalDecision.Approved ? BadgeVariant.Open : BadgeVariant.Closed)">
-                                    @(entry.Decision == ApprovalDecision.Approved ? "معتمد" : "مرفوض")
-                                </Badge>
+                        <div class="mf-dash__pending-row">
+                            <div class="d-flex flex-column gap-1">
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <span class="fw-semibold">المراجعة #@entry.OrderRevision — @entry.ReviewedByFullName</span>
+                                    <Badge Variant="@(entry.Decision == ApprovalDecision.Approved ? BadgeVariant.Open : BadgeVariant.Closed)">
+                                        @(entry.Decision == ApprovalDecision.Approved ? "موافق عليه" : "مرفوض")
+                                    </Badge>
+                                </div>
+                                <span class="mf-body-sm" dir="ltr">@entry.DecisionAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</span>
+                                @if (!string.IsNullOrWhiteSpace(entry.DecisionNote))
+                                {
+                                    <p class="mf-body-sm mb-0">@entry.DecisionNote</p>
+                                }
                             </div>
-                            <span class="mf-body-sm" dir="ltr">@entry.DecisionAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</span>
-                            @if (!string.IsNullOrWhiteSpace(entry.DecisionNote))
-                            {
-                                <p class="mf-body-sm mb-0">@entry.DecisionNote</p>
-                            }
                         </div>
                     }
                 </div>
-            }
-        </Card>
+            </section>
+        }
     }
 </div>
 
@@ -105,7 +109,11 @@
     private bool _isLoading = true;
     private ApiError? _error;
 
-    protected override async Task OnParametersSetAsync()
+    private ISnackbarService? Snackbar => ServiceProvider.GetService(typeof(ISnackbarService)) as ISnackbarService;
+
+    protected override Task OnParametersSetAsync() => LoadOrderAsync();
+
+    private async Task LoadOrderAsync()
     {
         _isLoading = true;
         _error = null;
@@ -116,6 +124,10 @@
             if (result.IsFailure || result.Value is null)
             {
                 _error = result.Error;
+                if (_error is not null)
+                {
+                    Snackbar?.ShowError(_error, new SnackbarOptions(DeduplicationKey: $"emp-order-detail-{OrderId}-{_error.ErrorCode}"));
+                }
                 return;
             }
 

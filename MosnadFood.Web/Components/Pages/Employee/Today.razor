@@ -6,137 +6,167 @@
 @using MasnadFood.Core.Enums
 @using MosnadFood.Web.Services.Employee
 @using MosnadFood.Web.Services.Errors
+@using MosnadFood.Web.Services.Notifications
 @implements IAsyncDisposable
 @inject IEmployeeOrderingApiClient OrderingApiClient
 @inject EmployeeCartState CartState
 @inject NavigationManager Navigation
+@inject IServiceProvider ServiceProvider
 
 <PageTitle>غداء اليوم — مسند فود</PageTitle>
 
-<div class="d-flex flex-column gap-4">
+<div class="mf-dash">
+    <div class="mf-dash__header">
+        <div>
+            <h1 class="mf-dash__title">غداء اليوم</h1>
+            @if (CartState.Session is { } hdrSession)
+            {
+                <p class="mf-dash__subtitle">
+                    <span>@hdrSession.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                    @if (!string.IsNullOrWhiteSpace(hdrSession.RestaurantName))
+                    {
+                        <span> · @hdrSession.RestaurantName</span>
+                    }
+                </p>
+            }
+        </div>
+
+        <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" Disabled="@_isLoading" OnClick="LoadAsync">
+            <IconsaxIcon Name="IconsaxIconName.Refresh" />
+            <span>تحديث</span>
+        </Button>
+    </div>
+
     @if (_error is not null)
     {
-        <Alert Variant="AlertVariant.Danger"
-               Title="تعذّر تحميل بيانات الجلسة"
-               Description="@_error.UserMessageAr">
-            <ActionTemplate>
-                @if (_error.IsRetryable)
-                {
-                    <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="LoadAsync">
-                        إعادة المحاولة
-                    </Button>
-                }
-            </ActionTemplate>
-        </Alert>
+        <section class="mf-dash__retry" role="status" aria-live="polite">
+            <p class="mf-body mb-0">@_error.UserMessageAr</p>
+            @if (_error.IsRetryable || !_error.RequiresReauthentication)
+            {
+                <Button Variant="ButtonVariant.Outline" Size="ComponentSize.Sm" OnClick="LoadAsync">
+                    إعادة المحاولة
+                </Button>
+            }
+        </section>
     }
-
-    @if (_isLoading)
+    else if (_isLoading)
     {
-        <Card Title="جارٍ تحميل جلسة اليوم...">
-            <div class="d-flex flex-column gap-3">
-                <Skeleton Variant="SkeletonVariant.Heading" Width="50%" />
-                <Skeleton Variant="SkeletonVariant.Text" Lines="3" />
-                <Skeleton Variant="SkeletonVariant.Rect" />
-            </div>
-        </Card>
+        <section class="mf-dash__panel" aria-label="جارٍ تحميل جلسة اليوم">
+            <Skeleton Variant="SkeletonVariant.Heading" Width="45%" />
+            <Skeleton Variant="SkeletonVariant.Text" Lines="2" />
+            <Skeleton Variant="SkeletonVariant.Rect" />
+        </section>
     }
     else if (CartState.Session is { } session)
     {
         var meta = EmployeeStatusFormatting.DescribeSession(session);
 
-        <Card Title="@($"جلسة الغداء — {session.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}")"
-              Description="@(string.IsNullOrWhiteSpace(session.RestaurantName) ? "لم يُحدد المطعم بعد" : $"المطعم: {session.RestaurantName}")">
-            <HeaderActions>
-                <Badge Variant="@meta.Badge">@meta.LabelAr</Badge>
-            </HeaderActions>
-            <ChildContent>
-                <div class="d-flex flex-column gap-3">
-                    <p class="mf-body-sm mb-0">@meta.HintAr</p>
-
-                    <div class="row g-3 align-items-center">
-                        <div class="col-12 col-sm-6">
-                            <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
-                                <div class="mf-body-sm">نافذة الطلب (@session.TimeZoneId)</div>
-                                <div class="fw-semibold" dir="ltr">
-                                    @(session.OpeningTime?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "--:--")
-                                    –
-                                    @(session.ClosingTime?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "--:--")
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="col-12 col-sm-6">
-                            <div class="p-3 rounded-3" style="background-color: var(--mf-bg-surface-subtle);">
-                                <div class="mf-body-sm">الوقت المتبقي لإغلاق الطلب</div>
-                                <div class="mf-countdown" dir="ltr" aria-live="polite">
-                                    @EmployeeStatusFormatting.FormatCountdown(_remainingSeconds)
-                                </div>
-                            </div>
-                        </div>
+        <section class="mf-dash__panel" aria-label="حالة جلسة اليوم">
+            <div class="mf-dash__hero">
+                <div class="mf-dash__hero-main">
+                    <div class="mf-dash__status-line">
+                        <Badge Variant="@meta.Badge">@meta.LabelAr</Badge>
                     </div>
+                    <div class="mf-dash__meta-items">
+                        @if (session.OpeningTime.HasValue && session.ClosingTime.HasValue)
+                        {
+                            <span class="mf-dash__meta-item">
+                                <IconsaxIcon Name="IconsaxIconName.Clock" />
+                                <span dir="ltr">
+                                    @session.OpeningTime.Value.ToString("HH:mm", CultureInfo.InvariantCulture)
+                                    –
+                                    @session.ClosingTime.Value.ToString("HH:mm", CultureInfo.InvariantCulture)
+                                </span>
+                            </span>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(session.RestaurantName))
+                        {
+                            <span class="mf-dash__meta-item">
+                                <IconsaxIcon Name="IconsaxIconName.Reserve" />
+                                <span>@session.RestaurantName</span>
+                            </span>
+                        }
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(meta.HintAr))
+                    {
+                        <p class="mf-body-sm mb-0">@meta.HintAr</p>
+                    }
+                </div>
+
+                <div class="mf-dash__hero-side">
+                    @if (session.OperationalStatus == SessionOperationalStatus.Open && _remainingSeconds > 0)
+                    {
+                        <div class="mf-dash__countdown-box" aria-live="polite">
+                            <span class="mf-dash__countdown-label">المتبقي لإغلاق الطلب</span>
+                            <span class="mf-dash__countdown-value" dir="ltr">
+                                @EmployeeStatusFormatting.FormatCountdown(_remainingSeconds)
+                            </span>
+                        </div>
+                    }
 
                     @if (session.CanOrder)
                     {
-                        <div class="d-flex flex-wrap gap-2">
-                            <Button Variant="ButtonVariant.Primary" OnClick="@(() => Navigation.NavigateTo("/employee/menu"))">
-                                تصفح قائمة الطعام
+                        @if (CartState.TotalItemCount > 0)
+                        {
+                            <Button Variant="ButtonVariant.Primary" OnClick="@(() => Navigation.NavigateTo("/employee/cart"))">
+                                <IconsaxIcon Name="IconsaxIconName.ShoppingCart" />
+                                <span>مراجعة الطلب (@CartState.TotalItemCount)</span>
                             </Button>
-
-                            @if (CartState.TotalItemCount > 0 || CartState.TodayOrder?.Order is not null)
-                            {
-                                <Button Variant="ButtonVariant.Outline" OnClick="@(() => Navigation.NavigateTo("/employee/cart"))">
-                                    السلة ومراجعة الطلب (@CartState.TotalItemCount)
-                                </Button>
-                            }
-                        </div>
-                    }
-                    else
-                    {
-                        <Alert Variant="@(session.OperationalStatus == SessionOperationalStatus.EmployeeNotEligible ? AlertVariant.Danger : AlertVariant.Warning)"
-                               Title="@meta.LabelAr"
-                               Description="@meta.HintAr" />
+                        }
+                        else
+                        {
+                            <Button Variant="ButtonVariant.Primary" OnClick="@(() => Navigation.NavigateTo("/employee/menu"))">
+                                <IconsaxIcon Name="IconsaxIconName.Reserve" />
+                                <span>تصفح قائمة الطعام</span>
+                            </Button>
+                        }
                     }
                 </div>
-            </ChildContent>
-        </Card>
+            </div>
+        </section>
 
         @if (session.IsSystemConfigured && session.BasicBudget.HasValue)
         {
             <BudgetCard BasicBudget="@session.BasicBudget.Value"
                         AllowedExcess="@(session.AllowedBudgetExcess ?? 0m)"
                         CurrentTotal="@(CartState.TodayOrder?.Order?.FinancialSummary.OrderTotal ?? CartState.GetEstimate().EstimatedTotal)"
-                        CurrencyCode="@session.CurrencyCode"
-                        Description="تُحتسب القيم النهائية واعتماد الزيادة من الخادم عند تقديم الطلب." />
+                        CurrencyCode="@session.CurrencyCode" />
         }
 
         @if (CartState.TodayOrder?.Order is { } order)
         {
-            <OrderSummary Order="@order" Title="حالة طلبك اليوم" />
+            <OrderSummary Order="@order" Title="طلبك اليوم" />
 
             @if (order.Status == OrderStatus.Rejected && order.ApprovalHistory.Count > 0)
             {
                 var latestDecision = order.ApprovalHistory.OrderByDescending(a => a.DecisionAtUtc).First();
-                <Alert Variant="AlertVariant.Danger"
-                       Title="ملاحظة مراجعة المسؤول"
-                       Description="@(string.IsNullOrWhiteSpace(latestDecision.DecisionNote) ? "تم رفض الطلب الزائد عن الميزانية. يمكنك تعديله وإعادة إرساله قبل الإغلاق." : latestDecision.DecisionNote)" />
+                <div class="mf-settlement-notice mf-settlement-notice--warning" role="status">
+                    <span>
+                        @(string.IsNullOrWhiteSpace(latestDecision.DecisionNote)
+                            ? "تم رفض الطلب الزائد عن الميزانية. يمكنك تعديله وإعادة إرساله قبل الإغلاق."
+                            : $"سبب الرفض: {latestDecision.DecisionNote}")
+                    </span>
+                </div>
             }
 
             <div class="d-flex flex-wrap gap-2">
                 @if (CartState.TodayOrder.CanEditDraft || CartState.TodayOrder.CanReviseAndSubmit || CartState.TodayOrder.CanSubmit)
                 {
                     <Button Variant="ButtonVariant.Primary" OnClick="@(() => Navigation.NavigateTo("/employee/cart"))">
-                        تعديل أو مراجعة طلب اليوم
+                        تعديل الطلب
                     </Button>
                 }
                 <Button Variant="ButtonVariant.Outline" OnClick="@(() => Navigation.NavigateTo($"/employee/orders/{order.Id}"))">
-                    عرض تفاصيل الطلب
+                    <span>تفاصيل الطلب</span>
+                    <IconsaxIcon Name="IconsaxIconName.ArrowLeft2" />
                 </Button>
             </div>
         }
         else if (session.CanOrder)
         {
-            <EmptyState Title="لم تقم بإنشاء طلب لليوم بعد"
-                        Description="اختر وجبتك من القائمة المتاحة قبل انتهاء وقت استقبال الطلبات.">
+            <EmptyState Title="لم تنشئ طلبك لليوم بعد"
+                        Description="اختر وجبتك من القائمة المتاحة قبل إغلاق الجلسة.">
                 <ActionTemplate>
                     <Button Variant="ButtonVariant.Primary" OnClick="@(() => Navigation.NavigateTo("/employee/menu"))">
                         ابدأ الطلب الآن
@@ -152,6 +182,8 @@
     private ApiError? _error;
     private int _remainingSeconds;
     private CancellationTokenSource? _timerCts;
+
+    private ISnackbarService? Snackbar => ServiceProvider.GetService(typeof(ISnackbarService)) as ISnackbarService;
 
     protected override async Task OnInitializedAsync()
     {
@@ -170,6 +202,10 @@
             if (sessionResult.IsFailure || sessionResult.Value is null)
             {
                 _error = sessionResult.Error;
+                if (_error is not null)
+                {
+                    Snackbar?.ShowError(_error, new SnackbarOptions(DeduplicationKey: $"emp-today-{_error.ErrorCode}"));
+                }
                 return;
             }
 
@@ -208,6 +244,11 @@
 
     private async Task RunTimerAsync(CancellationToken ct)
     {
+        if (_remainingSeconds <= 0)
+        {
+            return;
+        }
+
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         try
         {

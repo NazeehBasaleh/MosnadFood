@@ -1,6 +1,7 @@
 @namespace MosnadFood.Web.Components.UI.Forms
 @using MosnadFood.Web.Components.UI.Actions
 @using MosnadFood.Web.Components.UI.Core
+@using MosnadFood.Web.Components.UI.Icons
 
 <div class="@ContainerClass">
     @if (!string.IsNullOrWhiteSpace(Label))
@@ -10,10 +11,7 @@
 
     <div class="@GroupClass">
         <span class="mf-input-group__leading mf-search-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="11" cy="11" r="8" />
-                <path d="m21 21-4.3-4.3" />
-            </svg>
+            <IconsaxIcon Name="IconsaxIconName.SearchNormal1" />
         </span>
 
         <input id="@_inputId"
@@ -22,7 +20,7 @@
                value="@Value"
                placeholder="@Placeholder"
                disabled="@Disabled"
-               aria-label="@(Label ?? Placeholder)"
+               aria-label="@(AriaLabel ?? Label ?? Placeholder)"
                @oninput="HandleInputAsync"
                @onkeydown="HandleKeyDownAsync" />
 
@@ -33,10 +31,7 @@
                             Size="ComponentSize.Sm"
                             AriaLabel="@ClearLabel"
                             OnClick="ClearAsync">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                        <line x1="18" y1="6" x2="6" y2="18" />
-                        <line x1="6" y1="6" x2="18" y2="18" />
-                    </svg>
+                    <IconsaxIcon Name="IconsaxIconName.Close" />
                 </IconButton>
             </div>
         }
@@ -50,6 +45,7 @@
     [Parameter] public EventCallback<string?> ValueChanged { get; set; }
     [Parameter] public EventCallback OnSearch { get; set; }
     [Parameter] public string? Label { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
     [Parameter] public string Placeholder { get; set; } = "بحث...";
     [Parameter] public string ClearLabel { get; set; } = "مسح البحث";
     [Parameter] public bool Disabled { get; set; }

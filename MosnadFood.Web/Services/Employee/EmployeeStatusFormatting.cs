@@ -7,8 +7,15 @@ namespace MosnadFood.Web.Services.Employee;
 
 public static class EmployeeStatusFormatting
 {
-    public static string FormatMoney(decimal amount, string currency = "YER") =>
-        string.Format(CultureInfo.InvariantCulture, "{0:N0} {1}", amount, currency);
+    public static string FormatMoney(decimal amount, string currency = "YER")
+    {
+        var displayCurrency = string.IsNullOrWhiteSpace(currency) ||
+                              string.Equals(currency, "YER", StringComparison.OrdinalIgnoreCase)
+            ? "ر.ي"
+            : currency.Trim();
+
+        return string.Format(CultureInfo.InvariantCulture, "{0:N0} {1}", amount, displayCurrency);
+    }
 
     public static string FormatCountdown(int remainingSeconds)
     {
@@ -80,7 +87,7 @@ public static class EmployeeStatusFormatting
         status switch
         {
             OrderStatus.Draft => ("مسودة", BadgeVariant.Neutral),
-            OrderStatus.PendingApproval => ("بانتظار الاعتماد", BadgeVariant.Preparing),
+            OrderStatus.PendingApproval => ("بانتظار الموافقة", BadgeVariant.Preparing),
             OrderStatus.Confirmed => ("مؤكد", BadgeVariant.Open),
             OrderStatus.Rejected => ("مرفوض", BadgeVariant.Closed),
             OrderStatus.Cancelled => ("ملغي", BadgeVariant.Neutral),
