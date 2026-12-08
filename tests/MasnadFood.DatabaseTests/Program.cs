@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -28,42 +29,153 @@ if (!string.Equals(csb.InitialCatalog, "MasnadFood_Test", StringComparison.Ordin
 var fakeTime = new MutableFakeTimeProvider(new DateTimeOffset(2026, 12, 5, 7, 0, 0, TimeSpan.Zero));
 using var provider = BuildServices(testConnectionString, fakeTime);
 
-// Additional Seeding Validation (idempotency & preserving admin modifications)
+// Additional Seeding Validation (idempotency, menu integrity, CLI preflight/apply, & preserving admin/pre-existing data)
 Console.WriteLine("=== ADDITIONAL SEEDING VALIDATION (MasnadFood_Test) ===");
 {
     using var sScope = provider.CreateScope();
     var sDb = sScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     var seeder = sScope.ServiceProvider.GetRequiredService<DatabaseSeeder>();
 
-    await seeder.SeedAsync();
-    await seeder.SeedAsync();
+    await sDb.Database.ExecuteSqlRawAsync(
+        "DELETE FROM [FoodItems]; DELETE FROM [FoodCategories]; DELETE FROM [SystemSettings]; DELETE FROM [AspNetRoles];");
+
+    var repoRoot = FindRepoRoot();
+    var initDll = Path.Combine(
+        repoRoot,
+        "tools",
+        "MosnadFood.DatabaseInitialization",
+        "bin",
+        "Debug",
+        "net10.0",
+        "MosnadFood.DatabaseInitialization.dll");
+    if (!File.Exists(initDll))
+    {
+        Console.Error.WriteLine($"DatabaseInitialization binary not found at '{initDll}'. Build the tool first.");
+        return 1;
+    }
+
+    // 1) Read-only preflight without --apply must keep 0 rows
+    var preflight = await RunInitToolAsync(initDll, Path.GetTempPath(), testConnectionString, "--confirm-database", "MasnadFood_Test");
+    if (preflight.ExitCode != 0
+        || !preflight.StdOut.Contains("Read-only preflight complete", StringComparison.Ordinal)
+        || await sDb.FoodCategories.CountAsync() != 0
+        || await sDb.FoodItems.CountAsync() != 0)
+    {
+        Console.Error.WriteLine($"Preflight check failed (exit={preflight.ExitCode}): {preflight.StdOut} {preflight.StdErr}");
+        return 1;
+    }
+    Console.WriteLine("TEST_INIT_PREFLIGHT_READONLY: PASS");
+
+    // 2) First --apply seeds 2 roles, 1 setting, 22 categories, and 207 menu items
+    var apply1 = await RunInitToolAsync(initDll, Path.GetTempPath(), testConnectionString, "--confirm-database", "MasnadFood_Test", "--apply");
+    if (apply1.ExitCode != 0)
+    {
+        Console.Error.WriteLine($"First --apply failed (exit={apply1.ExitCode}): {apply1.StdOut} {apply1.StdErr}");
+        return 1;
+    }
+
     var roleCount = await sDb.Roles.CountAsync();
     var settingCount = await sDb.SystemSettings.CountAsync();
-    Console.WriteLine($"TEST_SEED_TWICE: Roles={roleCount}, Settings={settingCount}");
+    var catCount1 = await sDb.FoodCategories.CountAsync();
+    var itemCount1 = await sDb.FoodItems.CountAsync();
 
+    var allSeededItems = await sDb.FoodItems.Include(i => i.Category).AsNoTracking().ToListAsync();
+    var allUnitsValid = allSeededItems.All(i => i.Unit == "طلب" && i.Price > 0m && i.IsAvailable && !i.IsArchived && i.FoodCategoryId == i.Category.Id);
+    var pastryChicken = allSeededItems.Where(i => i.Category.Name == "فطائر" && i.Name == "فطيرة دجاج").ToList();
+    var pastryVeg = allSeededItems.Where(i => i.Category.Name == "فطائر" && i.Name == "فطيرة خضار").ToList();
+    var juices = allSeededItems.Where(i => i.Category.Name == "عصائر").ToList();
+    var dupHandled = pastryChicken.Count == 1 && pastryChicken[0].Price == 4500m
+        && pastryVeg.Count == 1 && pastryVeg[0].Price == 3500m
+        && juices.Count(i => i.Name == "عصير كاكا (1200 ر.ي)" && i.Price == 1200m) == 1
+        && juices.Count(i => i.Name == "عصير كاكا (2500 ر.ي)" && i.Price == 2500m) == 1
+        && juices.Count(i => i.Name == "عصير حليب بالموز (1500 ر.ي)" && i.Price == 1500m) == 1
+        && juices.Count(i => i.Name == "عصير حليب بالموز (1000 ر.ي)" && i.Price == 1000m) == 1;
+
+    // 3) Second run adds zero rows
+    await seeder.SeedAsync();
+    var catCount2 = await sDb.FoodCategories.CountAsync();
+    var itemCount2 = await sDb.FoodItems.CountAsync();
+    Console.WriteLine($"TEST_SEED_TWICE: Roles={roleCount}, Settings={settingCount}, Cats={catCount1}->{catCount2}, Items={itemCount1}->{itemCount2}, UnitsOk={allUnitsValid}, DupHandled={dupHandled}");
+
+    if (roleCount != 2 || settingCount != 1 || catCount1 != 22 || itemCount1 != 207
+        || catCount2 != 22 || itemCount2 != 207 || !allUnitsValid || !dupHandled)
+    {
+        Console.Error.WriteLine("Menu/Baseline first+second seed validation failed!");
+        return 1;
+    }
+
+    // 4) Admin modifications + pre-existing unrelated item + archived item preservation
     var setting = await sDb.SystemSettings.SingleAsync(x => x.Id == SystemDefaults.SystemSettingId);
     setting.DailyBudget = 6500m;
     setting.AllowedBudgetExcess = 1000m;
     setting.OpeningTime = new TimeOnly(8, 0);
     setting.RestaurantName = "Test Restaurant";
+
+    var preDrinks = new FoodCategory { Name = "المشروبات", IsActive = true };
+    sDb.FoodCategories.Add(preDrinks);
     await sDb.SaveChangesAsync();
+
+    var preCola = new FoodItem { FoodCategoryId = preDrinks.Id, Name = "شروب كوكو كولا", Unit = "حبة", Price = 500m, IsAvailable = true, IsArchived = false };
+    sDb.FoodItems.Add(preCola);
+
+    var modCat = await sDb.FoodCategories.SingleAsync(c => c.Name == "إضافات");
+    modCat.IsActive = false;
+    modCat.ImagePath = "categories/addons.webp";
+
+    var modBurger = await sDb.FoodItems.SingleAsync(i => i.Name == "برجر لحم غنمي");
+    modBurger.Price = 6200m;
+    modBurger.IsAvailable = false;
+    modBurger.ImagePath = "items/burger.webp";
+
+    var archivedZinger = await sDb.FoodItems.SingleAsync(i => i.Name == "سندوتش زنجر");
+    archivedZinger.IsAvailable = false;
+    archivedZinger.IsArchived = true;
+    await sDb.SaveChangesAsync();
+
+    // 5) Normalized pre-existing category match (extra whitespace) should not duplicate or add items when re-seeded
+    await sDb.Database.ExecuteSqlRawAsync("UPDATE [FoodCategories] SET [Name] = N'  السندوتشات  ' WHERE [Name] = N'السندوتشات';");
 
     await seeder.SeedAsync();
     sDb.ChangeTracker.Clear();
+
+    var catCountAfterReseed = await sDb.FoodCategories.AsNoTracking().CountAsync();
+    var itemCountAfterReseed = await sDb.FoodItems.AsNoTracking().CountAsync();
     var afterReseed = await sDb.SystemSettings.AsNoTracking().SingleAsync(x => x.Id == SystemDefaults.SystemSettingId);
-    var preserved = afterReseed.DailyBudget == 6500m
+    var afterPreCola = await sDb.FoodItems.AsNoTracking().SingleAsync(i => i.Id == preCola.Id);
+    var afterModCat = await sDb.FoodCategories.AsNoTracking().SingleAsync(c => c.Id == modCat.Id);
+    var afterBurger = await sDb.FoodItems.AsNoTracking().SingleAsync(i => i.Id == modBurger.Id);
+    var afterZingerCount = await sDb.FoodItems.AsNoTracking().CountAsync(i => i.Name == "سندوتش زنجر");
+    var afterZinger = await sDb.FoodItems.AsNoTracking().SingleAsync(i => i.Id == archivedZinger.Id);
+    var afterSandwichesCats = await sDb.FoodCategories.AsNoTracking().CountAsync(c => c.Name.Contains("السندوتشات"));
+
+    var preserved = catCountAfterReseed == 23
+        && itemCountAfterReseed == 208
+        && afterReseed.DailyBudget == 6500m
         && afterReseed.AllowedBudgetExcess == 1000m
         && afterReseed.OpeningTime == new TimeOnly(8, 0)
-        && afterReseed.RestaurantName == "Test Restaurant";
-    Console.WriteLine($"TEST_SEED_PRESERVES_ADMIN_CHANGES: {preserved}");
+        && afterReseed.RestaurantName == "Test Restaurant"
+        && afterPreCola.Name == "شروب كوكو كولا"
+        && afterPreCola.Unit == "حبة"
+        && afterPreCola.Price == 500m
+        && !afterModCat.IsActive
+        && afterModCat.ImagePath == "categories/addons.webp"
+        && afterBurger.Price == 6200m
+        && !afterBurger.IsAvailable
+        && afterBurger.ImagePath == "items/burger.webp"
+        && afterZingerCount == 1
+        && afterZinger.IsArchived
+        && !afterZinger.IsAvailable
+        && afterSandwichesCats == 1;
+    Console.WriteLine($"TEST_SEED_PRESERVES_ADMIN_PREEXISTING_ARCHIVED: {preserved}");
 
-    if (roleCount != 2 || settingCount != 1 || !preserved)
+    if (!preserved)
     {
         Console.Error.WriteLine("Additional seeding validation failed!");
         return 1;
     }
 
-    await sDb.Database.ExecuteSqlRawAsync("DELETE FROM [SystemSettings]; DELETE FROM [AspNetRoles];");
+    await sDb.Database.ExecuteSqlRawAsync(
+        "DELETE FROM [FoodItems]; DELETE FROM [FoodCategories]; DELETE FROM [SystemSettings]; DELETE FROM [AspNetRoles];");
 }
 
 var results = new List<TestResult>();
@@ -1843,6 +1955,51 @@ static async Task<(ApplicationUser emp, ApplicationUser admin, FoodCategory cat,
     await db.SaveChangesAsync();
 
     return (g.emp, g.admin, g.cat, g.item, g.session, order);
+}
+
+static string FindRepoRoot()
+{
+    var dir = new DirectoryInfo(AppContext.BaseDirectory);
+    while (dir is not null)
+    {
+        if (File.Exists(Path.Combine(dir.FullName, "MasnadFood.slnx")))
+        {
+            return dir.FullName;
+        }
+        dir = dir.Parent;
+    }
+
+    throw new DirectoryNotFoundException("Could not locate repository root containing MasnadFood.slnx.");
+}
+
+static async Task<(int ExitCode, string StdOut, string StdErr)> RunInitToolAsync(
+    string dllPath,
+    string workingDirectory,
+    string connectionString,
+    params string[] args)
+{
+    var startInfo = new ProcessStartInfo("dotnet")
+    {
+        WorkingDirectory = workingDirectory,
+        RedirectStandardOutput = true,
+        RedirectStandardError = true,
+        UseShellExecute = false
+    };
+    startInfo.ArgumentList.Add(dllPath);
+    foreach (var arg in args)
+    {
+        startInfo.ArgumentList.Add(arg);
+    }
+    startInfo.Environment["ConnectionStrings__DefaultConnection"] = connectionString;
+
+    using var process = Process.Start(startInfo)
+        ?? throw new InvalidOperationException("Failed to start dotnet process.");
+
+    var stdOutTask = process.StandardOutput.ReadToEndAsync();
+    var stdErrTask = process.StandardError.ReadToEndAsync();
+    await process.WaitForExitAsync();
+
+    return (process.ExitCode, await stdOutTask, await stdErrTask);
 }
 
 sealed record TestResult(string Id, string Scenario, string Constraint, bool Passed, string Detail);

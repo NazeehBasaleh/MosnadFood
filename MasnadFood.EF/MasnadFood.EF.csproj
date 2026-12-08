@@ -1,7 +1,12 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\MasnadFood.Core\MasnadFood.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\tools\CornicheMenu\menu.json"
+                      LogicalName="MasnadFood.EF.Seed.menu.json" />
   </ItemGroup>
 
   <ItemGroup>
