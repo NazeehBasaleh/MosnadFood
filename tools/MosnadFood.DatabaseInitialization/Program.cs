@@ -16,8 +16,8 @@ if (args.Length == 1 && args[0] == "--help")
 {
     Console.WriteLine("Usage: --confirm-database <exact-name> [--apply]");
     Console.WriteLine("Connection: ConnectionStrings__DefaultConnection environment secret only.");
-    Console.WriteLine("Default: verify database, three exact migrations and baseline counts without writes.");
-    Console.WriteLine("--apply: transactionally invoke existing DatabaseSeeder (roles/settings only).");
+    Console.WriteLine("Default: verify database, project migrations and baseline counts without writes.");
+    Console.WriteLine("--apply: transactionally invoke existing DatabaseSeeder (roles/settings/menu).");
     return 0;
 }
 
@@ -75,16 +75,17 @@ try
     if (!string.Equals(liveName, expectedDatabase, StringComparison.Ordinal))
         throw new InvalidOperationException("Database mismatch.");
 
-    var expectedMigrations = db.Database.GetMigrations().Order().ToArray();
-    var appliedMigrations = (await db.Database.GetAppliedMigrationsAsync()).Order().ToArray();
-    if (expectedMigrations.Length != 3 || !expectedMigrations.SequenceEqual(appliedMigrations))
+    var expectedMigrations = db.Database.GetMigrations().Order(StringComparer.Ordinal).ToArray();
+    var appliedMigrations = (await db.Database.GetAppliedMigrationsAsync()).Order(StringComparer.Ordinal).ToArray();
+    if (expectedMigrations.Length == 0 || !expectedMigrations.SequenceEqual(appliedMigrations, StringComparer.Ordinal))
     {
-        Console.Error.WriteLine("Three exact baseline migrations are required. No migrations or writes performed.");
+        Console.Error.WriteLine("Applied migrations do not match project migrations. No migrations or writes performed.");
         return 3;
     }
 
-    Console.WriteLine("Database target and three baseline migrations verified.");
-    Console.WriteLine($"Before: Roles={await db.Roles.CountAsync()}, SystemSettings={await db.SystemSettings.CountAsync()}, Users={await db.Users.CountAsync()}.");
+    Console.WriteLine($"Database target and {expectedMigrations.Length} project migrations verified.");
+    Console.WriteLine(
+        $"Before: Roles={await db.Roles.CountAsync()}, SystemSettings={await db.SystemSettings.CountAsync()}, Users={await db.Users.CountAsync()}, FoodCategories={await db.FoodCategories.CountAsync()}, FoodItems={await db.FoodItems.CountAsync()}.");
     if (!apply)
     {
         Console.WriteLine("Read-only preflight complete. No records changed.");
@@ -94,7 +95,8 @@ try
     await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
     await scope.ServiceProvider.GetRequiredService<DatabaseSeeder>().SeedAsync();
     await transaction.CommitAsync();
-    Console.WriteLine($"After: Roles={await db.Roles.CountAsync()}, SystemSettings={await db.SystemSettings.CountAsync()}, Users={await db.Users.CountAsync()}.");
+    Console.WriteLine(
+        $"After: Roles={await db.Roles.CountAsync()}, SystemSettings={await db.SystemSettings.CountAsync()}, Users={await db.Users.CountAsync()}, FoodCategories={await db.FoodCategories.CountAsync()}, FoodItems={await db.FoodItems.CountAsync()}.");
     Console.WriteLine("Existing seeders completed. Configure real operational settings and use the existing bootstrap-admin CLI separately.");
     return 0;
 }

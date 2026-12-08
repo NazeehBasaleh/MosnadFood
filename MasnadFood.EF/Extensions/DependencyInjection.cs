@@ -63,6 +63,7 @@ public static class DependencyInjection
 
         services.AddScoped<RoleSeeder>();
         services.AddScoped<SystemSettingsSeeder>();
+        services.AddScoped<MenuSeeder>();
         services.AddScoped<DatabaseSeeder>();
 
         return services;
